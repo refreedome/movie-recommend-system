@@ -1,0 +1,605 @@
+﻿<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="/lib/element-plus.index.css">
+    <script src="/lib/vue.global.prod.js"></script>
+    <script src="/lib/element-plus.index.full.min.js"></script>
+    <script src="/lib/element-plus-icons-vue.iife.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+        }
+
+        #app {
+            height: 100vh;
+        }
+
+        .admin-layout {
+            height: 100vh;
+        }
+
+        .aside-menu {
+            background: linear-gradient(180deg, #1e3a8a 0%, #1e40af 100%);
+            color: white;
+            overflow-y: auto;
+        }
+
+        .aside-menu::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .aside-menu::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+        }
+
+        .logo-container {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .logo-text {
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .el-menu {
+            border-right: none;
+            background: transparent;
+        }
+
+        .el-menu-item, .el-sub-menu__title {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .el-menu-item:hover, .el-sub-menu__title:hover {
+            background: rgba(255, 255, 255, 0.1) !important;
+            color: white;
+        }
+
+        .el-menu-item.is-active {
+            background: rgba(255, 255, 255, 0.15) !important;
+            color: white;
+            border-right: 3px solid #60a5fa;
+        }
+
+        .header-bar {
+            background: white;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .main-content {
+            background: #f0f2f5;
+            padding: 0;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <el-container class="admin-layout">
+            <el-aside width="220px" class="aside-menu">
+                <div class="logo-container">
+                    <div class="logo-text">🎬 电影推荐系统</div>
+                </div>
+
+                <el-menu
+                        :default-active="activeMenu"
+                        @select="handleMenuSelect"
+                        background-color="transparent"
+                        text-color="rgba(255,255,255,0.85)"
+                        active-text-color="#60a5fa"
+                >
+                    <el-menu-item index="dashboard">
+                        <el-icon><Monitor /></el-icon>
+                        <span>系统监控</span>
+                    </el-menu-item>
+
+
+                    <el-menu-item index="algorithm">
+                        <el-icon><Setting /></el-icon>
+                        <span>算法管理</span>
+                    </el-menu-item>
+
+                    <el-menu-item index="evaluation">
+                        <el-icon><Aim /></el-icon>
+                        <span>效果评估</span>
+                    </el-menu-item>
+
+                    <el-menu-item index="users">
+                        <el-icon><User /></el-icon>
+                        <span>用户管理</span>
+                    </el-menu-item>
+
+                    <el-menu-item index="movies">
+                        <el-icon><Film /></el-icon>
+                        <span>电影管理</span>
+                    </el-menu-item>
+
+                    <el-menu-item index="comments">
+                        <el-icon><Connection /></el-icon>
+                        <span>评论管理</span>
+                    </el-menu-item>
+
+                    <el-menu-item index="recommend">
+                        <el-icon><Star /></el-icon>
+                        <span>用户推荐</span>
+                    </el-menu-item>
+                </el-menu>
+            </el-aside>
+
+            <el-container>
+                <el-header class="header-bar" height="60px">
+                    <div class="header-left">
+                        <el-breadcrumb separator="/">
+                            <el-breadcrumb-item>首页</el-breadcrumb-item>
+                            <el-breadcrumb-item>{{ currentPageTitle }}</el-breadcrumb-item>
+                        </el-breadcrumb>
+                    </div>
+
+                    <div class="header-right">
+                        <el-popover
+                                placement="bottom"
+                                :width="300"
+                                trigger="click"
+                        >
+                            <template #reference>
+                                <div class="user-info">
+                                    <el-avatar :size="32" :src="adminInfo.avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'"></el-avatar>
+                                    <span>{{ adminInfo.username || '管理员' }}</span>
+                                </div>
+                            </template>
+
+                            <div style="text-align: center;">
+                                <el-avatar
+                                        :size="80"
+                                        :src="adminInfo.avatar || 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png'"
+                                        style="margin-bottom: 15px; cursor: pointer;"
+                                        @error="() => true"
+                                        @click="newAvatarUrl = adminInfo.avatar"
+                                >
+                                    <img src="https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png" />
+                                </el-avatar>
+
+                                <!-- 用户名显示/编辑 -->
+                                <div style="margin-bottom: 10px;">
+                                    <div v-if="!editingUsername" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                        <h3 style="margin: 0; color: #1f2937;">{{ adminInfo.username || '管理员' }}</h3>
+                                        <el-button
+                                                type="primary"
+                                                link
+                                                size="small"
+                                                @click="startEditUsername"
+                                                style="padding: 0;"
+                                        >
+                                            ✏️
+                                        </el-button>
+                                    </div>
+                                    <div v-else style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+                                        <el-input
+                                                v-model="tempUsername"
+                                                size="small"
+                                                style="width: 150px;"
+                                                @keyup.enter="saveUsername"
+                                        ></el-input>
+                                        <el-button type="success" size="small" @click="saveUsername" :loading="avatarLoading">
+                                            ✓
+                                        </el-button>
+                                        <el-button size="small" @click="cancelEditUsername">
+                                            ✗
+                                        </el-button>
+                                    </div>
+                                </div>
+
+                                <p style="color: #6b7280; font-size: 14px; margin: 5px 0;">ID: {{ adminInfo.id || '-' }}</p>
+                                <p style="color: #6b7280; font-size: 14px; margin: 5px 0;">创建时间: {{ formatDate(adminInfo.createTime) }}</p>
+
+                                <el-divider></el-divider>
+
+                                <div style="margin-top: 15px;">
+                                    <p style="color: #374151; font-size: 14px; margin-bottom: 10px; font-weight: 500;">更换头像</p>
+
+                                    <!-- URL输入方式 -->
+                                    <el-input
+                                            v-model="newAvatarUrl"
+                                            placeholder="输入头像URL地址"
+                                            size="small"
+                                            style="margin-bottom: 10px;"
+                                    ></el-input>
+
+                                    <!-- 预览区域 -->
+                                    <div v-if="newAvatarUrl" style="margin-bottom: 10px; padding: 10px; background: #f9fafb; border-radius: 8px;">
+                                        <p style="font-size: 12px; color: #6b7280; margin-bottom: 8px;">预览：</p>
+                                        <img
+                                                :src="newAvatarUrl"
+                                                style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover;"
+                                                @error="$event.target.style.display='none'"
+                                                @load="$event.target.style.display='block'"
+                                        >
+                                    </div>
+
+                                    <div style="display: flex; gap: 8px;">
+                                        <el-button type="primary" size="small" @click="changeAvatar" :loading="avatarLoading" style="flex: 1;">
+                                            确认更换
+                                        </el-button>
+                                        <el-button size="small" @click="useDefaultAvatar" style="flex: 1;">
+                                            默认头像
+                                        </el-button>
+                                    </div>
+                                </div>
+
+
+                                <el-divider></el-divider>
+                                <div style="margin-top: 15px;">
+                                    <p style="font-size: 12px; color: #6b7280; margin-bottom: 8px;">快速选择：</p>
+                                    <div style="display: flex; gap: 8px; justify-content: center;">
+                                        <el-avatar
+                                                :size="40"
+                                                src="https://api.dicebear.com/7.x/avataaars/svg?seed=admin"
+                                                style="cursor: pointer;"
+                                                @click="newAvatarUrl = 'https://api.dicebear.com/7.x/avataaars/svg?seed=admin'"
+                                        ></el-avatar>
+                                        <el-avatar
+                                                :size="40"
+                                                src="https://api.dicebear.com/7.x/avataaars/svg?seed=user"
+                                                style="cursor: pointer;"
+                                                @click="newAvatarUrl = 'https://api.dicebear.com/7.x/avataaars/svg?seed=user'"
+                                        ></el-avatar>
+                                        <el-avatar
+                                                :size="40"
+                                                src="https://api.dicebear.com/7.x/avataaars/svg?seed=manager"
+                                                style="cursor: pointer;"
+                                                @click="newAvatarUrl = 'https://api.dicebear.com/7.x/avataaars/svg?seed=manager'"
+                                        ></el-avatar>
+                                    </div>
+                                </div>
+                            </div>
+                        </el-popover>
+                    </div>
+
+
+                </el-header>
+
+                <el-main class="main-content">
+                    <iframe v-if="activeMenu === 'dashboard'" src="./dashboard.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'algorithm'" src="./algorithm.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'evaluation'" src="./evaluation.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'users'" src="./users.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'movies'" src="./movies.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'comments'" src="./comment-management.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                    <iframe v-if="activeMenu === 'recommend'" src="./recommend.html" style="width: 100%; height: calc(100vh - 60px); border: none;"></iframe>
+                </el-main>
+            </el-container>
+        </el-container>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        const app = createApp({
+            setup() {
+                const activeMenu = ref('dashboard');
+                const adminInfo = ref({
+                    id: null,
+                    username: '',
+                    avatar: '',
+                    createTime: ''
+                });
+                const newAvatarUrl = ref('');
+                const avatarLoading = ref(false);
+                const editingUsername = ref(false);
+                const tempUsername = ref('');
+
+                const currentPageTitle = computed(() => {
+                    const titles = {
+                        dashboard: '系统监控',
+                        algorithm: '算法管理',
+                        evaluation: '效果评估',
+                        users: '用户管理',
+                        movies: '电影管理',
+                        comments: '评论管理',
+                        recommend: '用户推荐'
+                    };
+                    return titles[activeMenu.value] || '';
+                });
+
+                const handleMenuSelect = (index) => {
+                    activeMenu.value = index;
+                };
+
+                const loadAdminInfo = async () => {
+                    let username = localStorage.getItem('adminUsername');
+
+                    if (!username) {
+                        console.warn('localStorage 中未找到 adminUsername');
+                        ElementPlus.ElMessage.warning('请先登录系统');
+                        return;
+                    }
+
+                    console.log('正在加载管理员信息，username:', username);
+
+                    try {
+                        const response = await fetch(`/admin/info/${username}`);
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        console.log('后端返回数据:', result);
+
+                        if (result.code === 200 && result.data) {
+                            adminInfo.value = {
+                                id: result.data.id || '-',
+                                username: result.data.username || username,
+                                avatar: result.data.avatar || '',
+                                createTime: result.data.createTime || ''
+                            };
+                            console.log('✅ 管理员信息加载成功:', adminInfo.value);
+                        } else {
+                            console.error('❌ 获取管理员信息失败:', result.message);
+                            ElementPlus.ElMessage.error(result.message || '无法加载管理员信息');
+                        }
+                    } catch (error) {
+                        console.error('❌ 加载管理员信息异常:', error);
+                        ElementPlus.ElMessage.error('网络请求失败: ' + error.message);
+                    }
+                };
+
+                const changeAvatar = async () => {
+                    console.log('当前 adminInfo:', adminInfo.value);
+
+                    let username = adminInfo.value.username;
+
+                    if (!username) {
+                        username = localStorage.getItem('adminUsername');
+                        console.log('从 localStorage 获取 username:', username);
+                    }
+
+                    if (!username) {
+                        ElementPlus.ElMessage.error('管理员用户名不存在，请刷新页面重试');
+                        return;
+                    }
+
+                    if (!newAvatarUrl.value || !newAvatarUrl.value.trim()) {
+                        ElementPlus.ElMessage.warning('请输入头像URL');
+                        return;
+                    }
+
+                    avatarLoading.value = true;
+                    try {
+                        console.log('准备更新头像 - username:', username, 'avatar:', newAvatarUrl.value.trim());
+
+                        const response = await fetch('/admin/avatar', {
+                            method: 'PUT',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                username: username,
+                                avatar: newAvatarUrl.value.trim()
+                            })
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        console.log('更新头像返回结果:', result);
+
+                        if (result.code === 200) {
+                            adminInfo.value.avatar = newAvatarUrl.value.trim();
+                            ElementPlus.ElMessage.success('头像更新成功');
+                            newAvatarUrl.value = '';
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '头像更新失败');
+                        }
+                    } catch (error) {
+                        console.error('更新头像失败:', error);
+                        ElementPlus.ElMessage.error('更新失败: ' + error.message);
+                    } finally {
+                        avatarLoading.value = false;
+                    }
+                };
+
+                const useDefaultAvatar = async () => {
+                    let username = adminInfo.value.username;
+
+                    if (!username) {
+                        username = localStorage.getItem('adminUsername');
+                    }
+
+                    if (!username) {
+                        ElementPlus.ElMessage.error('管理员用户名不存在，请刷新页面重试');
+                        return;
+                    }
+
+                    const defaultAvatar = 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png';
+
+                    try {
+                        console.log('恢复默认头像 - username:', username);
+
+                        const response = await fetch('/admin/avatar', {
+                            method: 'PUT',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                username: username,
+                                avatar: defaultAvatar
+                            })
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+
+                        const result = await response.json();
+                        console.log('恢复默认头像返回结果:', result);
+
+                        if (result.code === 200) {
+                            adminInfo.value.avatar = defaultAvatar;
+                            ElementPlus.ElMessage.success('已恢复默认头像');
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '恢复失败');
+                        }
+                    } catch (error) {
+                        console.error('恢复默认头像失败:', error);
+                        ElementPlus.ElMessage.error('恢复失败: ' + error.message);
+                    }
+                };
+
+                const startEditUsername = () => {
+                    tempUsername.value = adminInfo.value.username;
+                    editingUsername.value = true;
+                };
+
+                const cancelEditUsername = () => {
+                    editingUsername.value = false;
+                    tempUsername.value = '';
+                };
+
+                const saveUsername = async () => {
+                    if (!tempUsername.value || !tempUsername.value.trim()) {
+                        ElementPlus.ElMessage.warning('用户名不能为空');
+                        return;
+                    }
+
+                    const newUsername = tempUsername.value.trim();
+
+                    if (newUsername === adminInfo.value.username) {
+                        ElementPlus.ElMessage.info('用户名未改变');
+                        editingUsername.value = false;
+                        return;
+                    }
+
+                    avatarLoading.value = true;
+                    try {
+                        console.log('准备更新用户名:', newUsername);
+
+                        const response = await fetch('/admin/username', {
+                            method: 'PUT',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                oldUsername: adminInfo.value.username,
+                                newUsername: newUsername
+                            })
+                        });
+
+                        const result = await response.json();
+                        console.log('更新用户名返回结果:', result);
+
+                        if (result.code === 200) {
+                            // 更新 localStorage
+                            localStorage.setItem('adminUsername', newUsername);
+
+                            // 更新前端显示
+                            adminInfo.value.username = newUsername;
+
+                            ElementPlus.ElMessage.success('用户名修改成功');
+                            editingUsername.value = false;
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '用户名修改失败');
+                        }
+                    } catch (error) {
+                        console.error('更新用户名失败:', error);
+                        ElementPlus.ElMessage.error('更新失败: ' + error.message);
+                    } finally {
+                        avatarLoading.value = false;
+                    }
+                };
+
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '-';
+                    const date = new Date(dateStr);
+                    return date.toLocaleString('zh-CN');
+                };
+
+                onMounted(() => {
+                    console.log('页面加载完成，开始初始化...');
+
+                    // 检查是否已登录
+                    const username = localStorage.getItem('adminUsername');
+                    if (!username) {
+                        console.warn('未检测到登录信息，跳转到登录页面');
+                        ElementPlus.ElMessage.warning('请先登录');
+                        setTimeout(() => {
+                            window.location.href = '/login.html';
+                        }, 1000);
+                        return;
+                    }
+
+                    loadAdminInfo();
+                });
+
+                return {
+                    activeMenu,
+                    currentPageTitle,
+                    handleMenuSelect,
+                    adminInfo,
+                    newAvatarUrl,
+                    avatarLoading,
+                    editingUsername,
+                    tempUsername,
+                    changeAvatar,
+                    useDefaultAvatar,
+                    formatDate,
+                    startEditUsername,
+                    cancelEditUsername,
+                    saveUsername
+                };
+            }
+        });
+
+        for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
+            app.component(key, component);
+        }
+
+        app.use(ElementPlus);
+        app.mount('#app');
+    </script>
+</body>
+</html>

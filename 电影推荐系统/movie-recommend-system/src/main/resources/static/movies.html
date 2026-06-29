@@ -1,0 +1,367 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电影管理 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .pagination-container {
+            margin-top: 20px;
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">电影信息管理</div>
+            <p style="color:#6b7280;font-size:13px;margin:-8px 0 16px;">数据来自数据库表 <code>movie</code>，可增删改查；平均评分与评分数由评分表聚合计算。</p>
+
+            <div class="filter-bar">
+                <el-input
+                    v-model="searchMovie"
+                    placeholder="搜索电影名称"
+                    prefix-icon="Search"
+                    style="width: 260px;"
+                    clearable
+                    @keyup.enter="handleSearch"
+                ></el-input>
+
+                <el-input
+                    v-model="filterGenre"
+                    placeholder="类型关键字（如 Action）"
+                    clearable
+                    style="width: 220px;"
+                ></el-input>
+
+                <el-button type="primary" @click="handleSearch" :loading="loading">搜索</el-button>
+                <el-button @click="resetFilter">重置</el-button>
+                <el-button type="success" @click="showAddDialog">添加电影</el-button>
+                <el-button @click="loadMovies" :loading="loading">刷新</el-button>
+            </div>
+
+            <el-table :data="paginatedMovies" v-loading="loading" stripe style="width: 100%">
+                <el-table-column prop="movieId" label="ID" width="90"></el-table-column>
+                <el-table-column prop="title" label="电影名称" min-width="200" show-overflow-tooltip></el-table-column>
+                <el-table-column label="类型 (genres)" min-width="220">
+                    <template #default="scope">
+                        <el-tag
+                            v-for="g in splitGenres(scope.row.genres)"
+                            :key="g"
+                            size="small"
+                            style="margin: 2px;"
+                        >{{ g }}</el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="平均评分" width="110" align="center">
+                    <template #default="scope">
+                        {{ formatRating(scope.row.averageRating) }}
+                    </template>
+                </el-table-column>
+                <el-table-column prop="ratingCount" label="评分数" width="100" align="center"></el-table-column>
+                <el-table-column label="操作" width="180" fixed="right">
+                    <template #default="scope">
+                        <div class="action-buttons">
+                            <el-button size="small" @click="editMovie(scope.row)">编辑</el-button>
+                            <el-button size="small" type="danger" @click="deleteMovie(scope.row)">删除</el-button>
+                        </div>
+                    </template>
+                </el-table-column>
+            </el-table>
+
+            <div class="pagination-container">
+                <el-pagination
+                    v-model:current-page="currentPage"
+                    v-model:page-size="pageSize"
+                    :page-sizes="[10, 20, 50, 100]"
+                    layout="total, sizes, prev, pager, next, jumper"
+                    :total="filteredTotal"
+                />
+            </div>
+        </div>
+
+        <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px" destroy-on-close>
+            <el-form :model="movieForm" label-width="100px">
+                <el-form-item v-if="isEdit" label="电影ID">
+                    <el-input v-model="movieForm.movieId" disabled></el-input>
+                </el-form-item>
+                <el-form-item label="电影名称" required>
+                    <el-input v-model="movieForm.title" placeholder="请输入电影名称" maxlength="200" show-word-limit></el-input>
+                </el-form-item>
+                <el-form-item label="类型 genres" required>
+                    <el-input
+                        v-model="movieForm.genres"
+                        type="textarea"
+                        :rows="3"
+                        placeholder="与数据文件一致，使用 | 分隔，例如：Action|Adventure|Sci-Fi"
+                    ></el-input>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="dialogVisible = false">取消</el-button>
+                <el-button type="primary" :loading="saving" @click="saveMovie">保存</el-button>
+            </template>
+        </el-dialog>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, watch } = Vue;
+
+        createApp({
+            setup() {
+                const searchMovie = ref('');
+                const filterGenre = ref('');
+                const currentPage = ref(1);
+                const pageSize = ref(10);
+                const loading = ref(false);
+                const saving = ref(false);
+                const dialogVisible = ref(false);
+                const dialogTitle = ref('添加电影');
+                const isEdit = ref(false);
+                const movies = ref([]);
+
+                const movieForm = ref({
+                    movieId: null,
+                    title: '',
+                    genres: ''
+                });
+
+                const splitGenres = (g) => {
+                    if (!g) return [];
+                    return g.split('|').map(s => s.trim()).filter(Boolean);
+                };
+
+                const formatRating = (v) => {
+                    if (v == null || v === '') return '—';
+                    const n = Number(v);
+                    return Number.isNaN(n) ? '—' : n.toFixed(2);
+                };
+
+                const filteredMovies = computed(() => {
+                    let result = movies.value || [];
+                    const q = (searchMovie.value || '').trim().toLowerCase();
+                    const gq = (filterGenre.value || '').trim().toLowerCase();
+                    if (q) {
+                        result = result.filter(m => (m.title || '').toLowerCase().includes(q));
+                    }
+                    if (gq) {
+                        result = result.filter(m => ((m.genres || '').toLowerCase().includes(gq)));
+                    }
+                    return result;
+                });
+
+                const filteredTotal = computed(() => filteredMovies.value.length);
+
+                const paginatedMovies = computed(() => {
+                    const list = filteredMovies.value;
+                    const start = (currentPage.value - 1) * pageSize.value;
+                    return list.slice(start, start + pageSize.value);
+                });
+
+                watch([filteredMovies, pageSize], () => {
+                    const total = filteredMovies.value.length;
+                    const maxPage = Math.max(1, Math.ceil(total / pageSize.value) || 1);
+                    if (currentPage.value > maxPage) currentPage.value = maxPage;
+                });
+
+                const loadMovies = async () => {
+                    loading.value = true;
+                    try {
+                        const res = await fetch('/admin/movie/list');
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const result = await res.json();
+                        
+                        // 处理统一响应格式
+                        if (result.code === 200) {
+                            movies.value = Array.isArray(result.data) ? result.data : [];
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '加载电影列表失败');
+                            movies.value = [];
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        ElementPlus.ElMessage.error('加载电影列表失败: ' + e.message);
+                        movies.value = [];
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+
+                const handleSearch = () => {
+                    currentPage.value = 1;
+                };
+
+                const resetFilter = () => {
+                    searchMovie.value = '';
+                    filterGenre.value = '';
+                    currentPage.value = 1;
+                };
+
+                const showAddDialog = () => {
+                    isEdit.value = false;
+                    dialogTitle.value = '添加电影';
+                    movieForm.value = { movieId: null, title: '', genres: '' };
+                    dialogVisible.value = true;
+                };
+
+                const editMovie = (movie) => {
+                    isEdit.value = true;
+                    dialogTitle.value = '编辑电影';
+                    movieForm.value = {
+                        movieId: movie.movieId,
+                        title: movie.title || '',
+                        genres: movie.genres || ''
+                    };
+                    dialogVisible.value = true;
+                };
+
+                const saveMovie = async () => {
+                    const title = (movieForm.value.title || '').trim();
+                    const genres = (movieForm.value.genres || '').trim();
+                    if (!title) {
+                        ElementPlus.ElMessage.warning('请填写电影名称');
+                        return;
+                    }
+                    if (!genres) {
+                        ElementPlus.ElMessage.warning('请填写类型 genres');
+                        return;
+                    }
+                    saving.value = true;
+                    try {
+                        let result;
+                        if (isEdit.value) {
+                            const res = await fetch('/admin/movie/update', {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    movieId: movieForm.value.movieId,
+                                    title,
+                                    genres
+                                })
+                            });
+                            result = await res.json();
+                            if (result.code !== 200) throw new Error(result.message || '更新失败');
+                        } else {
+                            const res = await fetch('/admin/movie/add', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ title, genres })
+                            });
+                            result = await res.json();
+                            if (result.code !== 200) throw new Error(result.message || '添加失败');
+                        }
+                        ElementPlus.ElMessage.success(result.message || '保存成功');
+                        dialogVisible.value = false;
+                        await loadMovies();
+                    } catch (e) {
+                        console.error(e);
+                        ElementPlus.ElMessage.error('保存失败: ' + (e.message || ''));
+                    } finally {
+                        saving.value = false;
+                    }
+                };
+
+                const deleteMovie = (movie) => {
+                    ElementPlus.ElMessageBox.confirm(
+                        `确定要删除电影「${movie.title}」(ID=${movie.movieId}) 吗？关联评分记录可能受影响。`,
+                        '确认删除',
+                        { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+                    ).then(async () => {
+                        try {
+                            const res = await fetch('/admin/movie/delete/' + movie.movieId, { method: 'DELETE' });
+                            const result = await res.json();
+                            if (result.code !== 200) throw new Error(result.message || '删除失败');
+                            ElementPlus.ElMessage.success(result.message || '删除成功');
+                            await loadMovies();
+                        } catch (e) {
+                            console.error(e);
+                            ElementPlus.ElMessage.error('删除失败: ' + (e.message || ''));
+                        }
+                    }).catch(() => {});
+                };
+
+                onMounted(() => {
+                    loadMovies();
+                });
+
+                return {
+                    searchMovie,
+                    filterGenre,
+                    currentPage,
+                    pageSize,
+                    loading,
+                    saving,
+                    dialogVisible,
+                    dialogTitle,
+                    isEdit,
+                    movieForm,
+                    paginatedMovies,
+                    filteredTotal,
+                    splitGenres,
+                    formatRating,
+                    loadMovies,
+                    handleSearch,
+                    resetFilter,
+                    showAddDialog,
+                    editMovie,
+                    saveMovie,
+                    deleteMovie
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

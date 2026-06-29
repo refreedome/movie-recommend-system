@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!-- Version: 2026-05-10-v2 -->
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理员登录 - 电影推荐系统</title>
+  <link rel="stylesheet" href="/lib/element-plus.index.css">
+  <script src="/lib/vue.global.prod.js"></script>
+  <script src="/lib/element-plus.index.full.min.js"></script>
+  <script src="/lib/element-plus-icons-vue.iife.min.js"></script>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .login-container {
+      width: 100%;
+      max-width: 450px;
+      padding: 20px;
+    }
+
+    .login-card {
+      background: white;
+      border-radius: 16px;
+      padding: 40px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      animation: slideUp 0.5s ease-out;
+    }
+
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .login-header {
+      text-align: center;
+      margin-bottom: 35px;
+    }
+
+    .login-logo {
+      width: 80px;
+      height: 80px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      font-size: 40px;
+      box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+    }
+
+    .login-title {
+      font-size: 28px;
+      font-weight: bold;
+      color: #1f2937;
+      margin-bottom: 8px;
+    }
+
+    .login-subtitle {
+      font-size: 14px;
+      color: #6b7280;
+    }
+
+    .form-item {
+      margin-bottom: 24px;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 8px;
+      color: #374151;
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    .input-wrapper {
+      position: relative;
+    }
+
+    .input-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #9ca3af;
+      font-size: 18px;
+    }
+
+    .custom-input {
+      width: 100%;
+      padding: 12px 14px 12px 45px;
+      border: 2px solid #e5e7eb;
+      border-radius: 10px;
+      font-size: 14px;
+      transition: all 0.3s;
+      outline: none;
+    }
+
+    .custom-input:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .custom-input::placeholder {
+      color: #9ca3af;
+    }
+
+    .login-btn {
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin-top: 10px;
+      box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+    }
+
+    .login-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    .login-btn:active {
+      transform: translateY(0);
+    }
+
+    .login-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .error-message {
+      background: #fee2e2;
+      border-left: 4px solid #ef4444;
+      color: #991b1b;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: shake 0.5s;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-10px); }
+      75% { transform: translateX(10px); }
+    }
+
+    .footer-text {
+      text-align: center;
+      margin-top: 25px;
+      color: #9ca3af;
+      font-size: 13px;
+    }
+
+    .remember-me {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 20px;
+      cursor: pointer;
+    }
+
+    .remember-me input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .remember-me label {
+      color: #6b7280;
+      font-size: 14px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    @media (max-width: 480px) {
+      .login-card {
+        padding: 30px 20px;
+      }
+
+      .login-title {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="login-container">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="login-logo">🎬</div>
+        <h1 class="login-title">管理员登录</h1>
+        <p class="login-subtitle">电影推荐系统管理后台</p>
+      </div>
+
+      <div v-if="errorMessage" class="error-message">
+        <span>⚠️</span>
+        <span>{{ errorMessage }}</span>
+      </div>
+
+      <form @submit.prevent="handleLogin">
+        <div class="form-item">
+          <label class="form-label">用户名</label>
+          <div class="input-wrapper">
+            <span class="input-icon">👤</span>
+            <input
+                    type="text"
+                    v-model="loginForm.username"
+                    class="custom-input"
+                    placeholder="请输入用户名"
+                    autocomplete="username"
+                    required
+            >
+          </div>
+        </div>
+
+        <div class="form-item">
+          <label class="form-label">密码</label>
+          <div class="input-wrapper">
+            <span class="input-icon">🔒</span>
+            <input
+                    :type="showPassword ? 'text' : 'password'"
+                    v-model="loginForm.password"
+                    class="custom-input"
+                    placeholder="请输入密码"
+                    autocomplete="current-password"
+                    required
+            >
+            <span
+                    class="input-icon"
+                    style="left: auto; right: 14px; cursor: pointer;"
+                    @click="showPassword = !showPassword"
+            >
+                                {{ showPassword ? '🙈' : '👁️' }}
+                            </span>
+          </div>
+        </div>
+
+        <div class="remember-me">
+          <input type="checkbox" id="remember" v-model="rememberMe">
+          <label for="remember">记住我</label>
+        </div>
+
+        <button type="submit" class="login-btn" :disabled="loading">
+          {{ loading ? '登录中...' : '登 录' }}
+        </button>
+      </form>
+
+      <div class="footer-text">
+        © 2026 电影推荐系统 · 版权所有
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const { createApp, ref } = Vue;
+
+  createApp({
+    setup() {
+      const loginForm = ref({
+        username: '',
+        password: ''
+      });
+      const showPassword = ref(false);
+      const rememberMe = ref(false);
+      const loading = ref(false);
+      const errorMessage = ref('');
+
+      // 如果之前选择了记住我，自动填充用户名
+      const savedUsername = localStorage.getItem('rememberedUsername');
+      if (savedUsername) {
+        loginForm.value.username = savedUsername;
+        rememberMe.value = true;
+      }
+
+      const handleLogin = async () => {
+        errorMessage.value = '';
+
+        if (!loginForm.value.username || !loginForm.value.password) {
+          errorMessage.value = '请输入用户名和密码';
+          return;
+        }
+
+        loading.value = true;
+
+        try {
+          console.log('开始登录，用户名:', loginForm.value.username);
+          const response = await fetch('/admin/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              username: loginForm.value.username,
+              password: loginForm.value.password
+            })
+          });
+
+          const result = await response.json();
+          console.log('登录返回结果:', result);
+          console.log('HTTP状态码:', response.status);
+
+          if (result.code === 200) {
+            // 保存用户名到 localStorage
+            localStorage.setItem('adminUsername', loginForm.value.username);
+
+            // 如果选择了记住我，保存用户名
+            if (rememberMe.value) {
+              localStorage.setItem('rememberedUsername', loginForm.value.username);
+            } else {
+              localStorage.removeItem('rememberedUsername');
+            }
+
+            // 显示成功消息
+            ElementPlus.ElMessage.success('登录成功，正在跳转...');
+
+            // 延迟跳转到管理后台
+            setTimeout(() => {
+              window.location.href = '/admin-dashboard.html';
+            }, 1000);
+          } else {
+            errorMessage.value = result.message || '用户名或密码错误';
+          }
+        } catch (error) {
+          console.error('登录失败:', error);
+          errorMessage.value = '网络错误，请检查后端服务是否启动';
+        } finally {
+          loading.value = false;
+        }
+      };
+
+      return {
+        loginForm,
+        showPassword,
+        rememberMe,
+        loading,
+        errorMessage,
+        handleLogin
+      };
+    }
+  }).mount('#app');
+</script>
+</body>
+</html>

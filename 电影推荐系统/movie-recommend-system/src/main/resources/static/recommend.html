@@ -1,0 +1,309 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户推荐 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">用户推荐列表</div>
+            <p style="color:#6b7280;font-size:13px;margin:-8px 0 16px;">
+                选择系统用户后，展示为该用户生成的<strong>混合推荐 Top 50</strong>（与接口 <code>/recommend/hybrid</code> 一致）。
+            </p>
+
+            <div class="filter-bar">
+                <span style="color:#374151;font-size:14px;">选择用户</span>
+                <el-select
+                    v-model="selectedUserId"
+                    filterable
+                    clearable
+                    placeholder="请选择用户"
+                    style="width: 320px;"
+                    :loading="usersLoading"
+                    @change="onUserChange"
+                >
+                    <el-option
+                        v-for="u in userOptions"
+                        :key="u.id"
+                        :label="u.label"
+                        :value="u.id"
+                    />
+                </el-select>
+
+                <div style="margin-top: 15px;">
+                    <span style="font-weight: 600; color: #374151; margin-right: 10px;">选择用户群：</span>
+                    <el-select v-model="selectedUserGroup" @change="loadCurrentAlpha" placeholder="请选择用户群" style="width: 200px; margin-right: 15px;">
+                        <el-option label="默认群组 (Default)" value="default"></el-option>
+                        <el-option label="新用户 (New User)" value="new_user"></el-option>
+                        <el-option label="活跃用户 (Active)" value="active_user"></el-option>
+                    </el-select>
+
+                    <span style="color: #667eea; font-weight: bold; font-size: 14px;">
+                        当前 Alpha 权重: {{ currentAlpha.toFixed(2) }}
+                    </span>
+                </div>
+
+                <el-button type="primary" :loading="recLoading" :disabled="!selectedUserId" @click="loadRecommendations">
+                    加载推荐
+                </el-button>
+            </div>
+        </div>
+
+        <div class="page-card" v-loading="recLoading">
+            <div v-if="!selectedUserId" style="color:#9ca3af;padding:24px;text-align:center;">
+                请先选择用户
+            </div>
+            <template v-else>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                    <span style="font-weight:600;color:#1f2937;">
+                        用户 ID {{ selectedUserId }} 的推荐结果
+                        <el-tag type="info" size="small" style="margin-left:8px;">共 {{ recommendations.length }} 部</el-tag>
+                    </span>
+                </div>
+                <el-table v-if="recommendations.length" :data="recommendations" stripe style="width:100%" max-height="520">
+                    <el-table-column type="index" label="#" width="60" :index="indexMethod"></el-table-column>
+                    <el-table-column prop="movieId" label="电影ID" width="100"></el-table-column>
+                    <el-table-column prop="title" label="电影名称" min-width="200" show-overflow-tooltip></el-table-column>
+                    <el-table-column label="类型" min-width="200">
+                        <template #default="scope">
+                            <el-tag
+                                v-for="g in splitGenres(scope.row.genres)"
+                                :key="g"
+                                size="small"
+                                style="margin: 2px;"
+                            >{{ g }}</el-tag>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="推荐得分" width="120" align="center">
+                        <template #default="scope">
+                            {{ formatScore(scope.row.averageRating) }}
+                        </template>
+                    </el-table-column>
+                </el-table>
+                <el-empty v-else-if="!recLoading && loadedOnce" description="暂无推荐结果或请求失败" />
+            </template>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const usersLoading = ref(false);
+                const recLoading = ref(false);
+                const userOptions = ref([]);
+                const selectedUserId = ref(null);
+                const selectedUserGroup = ref('default');
+                const currentAlpha = ref(0.5);
+                const recommendations = ref([]);
+                const loadedOnce = ref(false);
+
+                const splitGenres = (g) => {
+                    if (!g) return [];
+                    return String(g).split('|').map(s => s.trim()).filter(Boolean);
+                };
+
+                const formatScore = (v) => {
+                    if (v == null) return '—';
+                    const n = Number(v);
+                    return Number.isNaN(n) ? '—' : n.toFixed(4);
+                };
+
+                const loadUsers = async () => {
+                    usersLoading.value = true;
+                    try {
+                        const res = await fetch('/admin/user/list');
+                        const json = await res.json();
+                        if (json.code !== 200 || !Array.isArray(json.data)) {
+                            throw new Error(json.message || '获取用户失败');
+                        }
+                        userOptions.value = json.data
+                            .map((row) => {
+                                const id = row.id != null ? Number(row.id) : null;
+                                const name = row.username || row.userName || ('用户' + id);
+                                return {
+                                    id,
+                                    label: id != null ? (id + ' — ' + name) : String(name)
+                                };
+                            })
+                            .filter((u) => u.id != null)
+                            .sort((a, b) => a.id - b.id);
+                    } catch (e) {
+                        console.error(e);
+                        ElementPlus.ElMessage.error('加载用户列表失败');
+                    } finally {
+                        usersLoading.value = false;
+                    }
+                };
+
+                const loadRecommendations = async () => {
+                    if (!selectedUserId.value) {
+                        ElementPlus.ElMessage.warning('请先选择用户');
+                        return;
+                    }
+
+                    recLoading.value = true;
+                    loadedOnce.value = true;
+                    
+                    console.log('========== 开始加载推荐 ==========');
+                    console.log('🔍 请求推荐接口:', `/recommend/hybrid/${selectedUserId.value}?topN=50&userGroup=${selectedUserGroup.value}`);
+                    console.log('📊 当前用户ID:', selectedUserId.value);
+                    console.log('👥 当前用户群:', selectedUserGroup.value);
+                    
+                    try {
+                        const url = `/recommend/hybrid/${selectedUserId.value}?topN=50&userGroup=${selectedUserGroup.value}`;
+                        console.log('🚀 发起 fetch 请求...');
+                        
+                        const res = await fetch(url);
+                        console.log('✅ fetch 请求完成');
+                        console.log('📡 HTTP状态码:', res.status);
+                        console.log('📡 HTTP状态文本:', res.statusText);
+                        console.log('📡 Response OK:', res.ok);
+                        
+                        console.log('🔄 开始解析 JSON...');
+                        const json = await res.json();
+                        console.log('✅ JSON 解析完成');
+                        console.log('📦 API完整响应:', JSON.stringify(json, null, 2));
+
+                        if (json.code !== 200) {
+                            console.error('❌ API返回错误码:', json.code);
+                            throw new Error(json.message || '推荐失败');
+                        }
+
+                        // 解析嵌套的data结构：json.data.data才是真正的推荐数组
+                        console.log('🔍 检查响应数据结构...');
+                        console.log('🔍 json.data类型:', typeof json.data);
+                        console.log('🔍 json.data内容:', json.data);
+                        console.log('🔍 json.data.data是否存在:', !!json.data?.data);
+                        console.log('🔍 json.data.data是否为数组:', Array.isArray(json.data?.data));
+                        
+                        recommendations.value = Array.isArray(json.data?.data) ? json.data.data : [];
+                        console.log('✅ 最终推荐数组长度:', recommendations.value.length);
+                        console.log('✅ 推荐数组内容预览:', recommendations.value.slice(0, 3));
+
+                        // 从算法配置中获取当前alpha值
+                        console.log('🔄 加载 Alpha 值...');
+                        await loadCurrentAlpha();
+
+                        if (recommendations.value.length === 0) {
+                            console.warn('⚠️ 推荐结果为空！');
+                            ElementPlus.ElMessage.info('该用户暂无推荐结果（可能为新用户或数据不足）');
+                        } else {
+                            console.log('✅ 成功加载推荐结果');
+                            ElementPlus.ElMessage.success(`已加载 ${recommendations.value.length} 条推荐结果 (Alpha=${currentAlpha.value.toFixed(2)})`);
+                        }
+                    } catch (e) {
+                        console.error('========== 推荐请求失败 ==========');
+                        console.error('❌ 错误类型:', e.constructor.name);
+                        console.error('❌ 错误消息:', e.message);
+                        console.error('❌ 错误堆栈:', e.stack);
+                        ElementPlus.ElMessage.error('获取推荐失败: ' + (e.message || ''));
+                        recommendations.value = [];
+                    } finally {
+                        recLoading.value = false;
+                        console.log('========== 加载结束 ==========');
+                    }
+                };
+
+                const loadCurrentAlpha = async () => {
+                    try {
+                        const res = await fetch(`/admin/algorithm/alpha?userGroup=${selectedUserGroup.value}`);
+                        const data = await res.json();
+                        if (data.code === 200 && data.data != null) {
+                            currentAlpha.value = data.data;
+                            console.log('当前用户群:', selectedUserGroup.value, 'Alpha:', currentAlpha.value);
+                        }
+                    } catch (e) {
+                        console.error("获取Alpha失败", e);
+                    }
+                };
+
+                const onUserChange = () => {
+                    recommendations.value = [];
+                    loadedOnce.value = false;
+                    loadCurrentAlpha();
+                    if (selectedUserId.value) {
+                        loadRecommendations();
+                    }
+                };
+
+                const indexMethod = (index) => index + 1;
+
+                onMounted(() => {
+                    loadUsers();
+                    loadCurrentAlpha();
+                });
+
+                return {
+                    usersLoading,
+                    recLoading,
+                    userOptions,
+                    selectedUserId,
+                    selectedUserGroup,
+                    currentAlpha,
+                    recommendations,
+                    loadedOnce,
+                    splitGenres,
+                    formatScore,
+                    indexMethod,
+                    loadRecommendations,
+                    onUserChange,
+                    loadCurrentAlpha
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

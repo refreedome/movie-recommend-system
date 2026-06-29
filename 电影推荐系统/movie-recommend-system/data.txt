@@ -1,0 +1,141 @@
+CREATE TABLE `admin` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `password` varchar(100) NOT NULL,
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `algorithm_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL COMMENT '参数名称',
+  `value` double NOT NULL COMMENT '参数值',
+  `description` text COMMENT '参数描述',
+  `config_type` varchar(50) DEFAULT 'global' COMMENT '配置类型: global-全局, group-用户群',
+  `target_user_group` varchar(100) DEFAULT NULL COMMENT '目标用户群',
+  `created_at` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_name_group` (`name`,`target_user_group`),
+  KEY `idx_config_type` (`config_type`),
+  KEY `idx_user_group` (`target_user_group`)
+) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='算法参数配置表';
+
+CREATE TABLE `movie` (
+  `movieId` int NOT NULL,
+  `title` varchar(255) DEFAULT NULL,
+  `genres` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`movieId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `rating` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `user_id` int NOT NULL COMMENT '用户ID',
+  `movie_id` int NOT NULL COMMENT '电影ID',
+  `rating` double NOT NULL COMMENT '评分(0.5-5.0)',
+  `timestamp` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '评分时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_movie` (`user_id`,`movie_id`) COMMENT '用户每部电影只能评一次分',
+  KEY `idx_user_id` (`user_id`),
+  KEY `idx_movie_id` (`movie_id`),
+  KEY `idx_timestamp` (`timestamp`)
+) ENGINE=InnoDB AUTO_INCREMENT=100837 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户评分表';
+
+CREATE TABLE `recommend_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint DEFAULT NULL,
+  `movie_id` bigint DEFAULT NULL,
+  `score` double DEFAULT NULL,
+  `algorithm` varchar(50) DEFAULT NULL,
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `tag` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL COMMENT '用户ID',
+  `movie_id` int NOT NULL COMMENT '电影ID',
+  `tag` varchar(255) NOT NULL COMMENT '标签内容',
+  `timestamp` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '打标时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_id` (`user_id`),
+  KEY `idx_movie_id` (`movie_id`),
+  KEY `idx_tag` (`tag`(100))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户标签表';
+
+
+CREATE TABLE `user` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID',
+  `username` VARCHAR(50) NOT NULL COMMENT '用户名',
+  `password` VARCHAR(100) NOT NULL COMMENT '密码',
+  `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
+  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `last_login_time` DATETIME DEFAULT NULL COMMENT '最后登录时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_username` (`username`),
+  KEY `idx_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
+
+-- 如果表已存在，使用以下ALTER语句添加新字段
+-- ALTER TABLE `user` ADD COLUMN `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱' AFTER `password`;
+-- ALTER TABLE `user` ADD COLUMN `last_login_time` DATETIME DEFAULT NULL COMMENT '最后登录时间' AFTER `created_at`;
+
+CREATE TABLE `user_behavior` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint DEFAULT NULL,
+  `movie_id` bigint DEFAULT NULL,
+  `behavior_type` varchar(20) DEFAULT NULL,
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `user_profile` (
+  `user_id` int NOT NULL,
+  `preferred_genres` varchar(500) DEFAULT NULL COMMENT '偏好类型(逗号分隔)',
+  `avg_rating` double DEFAULT NULL COMMENT '用户平均评分',
+  `total_ratings` int DEFAULT '0' COMMENT '总评分数',
+  `activity_score` double DEFAULT '0' COMMENT '活跃度分数',
+  `last_update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户画像表';
+
+
+-- 创建收藏表
+CREATE TABLE IF NOT EXISTS `favorite` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `user_id` BIGINT NOT NULL COMMENT '用户ID',
+  `movie_id` INT NOT NULL COMMENT '电影ID',
+  `favorite_name` VARCHAR(100) DEFAULT '默认收藏' COMMENT '收藏名称（可自定义）',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '收藏时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_movie` (`user_id`, `movie_id`) COMMENT '用户和电影的唯一约束',
+  KEY `idx_user_id` (`user_id`) COMMENT '用户ID索引',
+  KEY `idx_movie_id` (`movie_id`) COMMENT '电影ID索引',
+  KEY `idx_favorite_name` (`favorite_name`) COMMENT '收藏名称索引',
+  CONSTRAINT `fk_favorite_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_favorite_movie` FOREIGN KEY (`movie_id`) REFERENCES `movie` (`movieId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户收藏表';
+
+-- 创建评论表
+CREATE TABLE IF NOT EXISTS `comment` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `user_id` BIGINT NOT NULL COMMENT '用户ID',
+  `movie_id` INT NOT NULL COMMENT '电影ID',
+  `content` TEXT NOT NULL COMMENT '评论内容',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_movie` (`user_id`, `movie_id`) COMMENT '一个用户在一个电影下只保留一条评论',
+  KEY `idx_user_id` (`user_id`) COMMENT '用户ID索引',
+  KEY `idx_movie_id` (`movie_id`) COMMENT '电影ID索引',
+  KEY `idx_create_time` (`create_time`) COMMENT '创建时间索引',
+  CONSTRAINT `fk_comment_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_comment_movie` FOREIGN KEY (`movie_id`) REFERENCES `movie` (`movieId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户评论表';
+
+-- 插入一些测试数据（可选）
+-- INSERT INTO `comment` (`user_id`, `movie_id`, `content`) VALUES
+-- (1, 1, '这是一部非常经典的电影，剧情紧凑，演员表演出色！'),
+-- (1, 2, '科幻特效很棒，但故事情节略显薄弱。'),
+-- (2, 1, '同意楼上的观点，确实是一部好电影。'),
+-- (2, 3, '动作场面很精彩，值得一看！');

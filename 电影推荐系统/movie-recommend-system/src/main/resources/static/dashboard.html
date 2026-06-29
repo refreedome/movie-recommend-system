@@ -1,0 +1,524 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>系统监控 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+    <script src="./lib/echarts.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .stat-label {
+            color: #6b7280;
+            font-size: 14px;
+        }
+
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #1f2937;
+            margin-bottom: 4px;
+        }
+
+        .stat-trend {
+            font-size: 12px;
+            color: #10b981;
+        }
+
+        .chart-container {
+            height: 350px;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .stat-cards {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">系统监控</div>
+
+            <div class="stat-cards">
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div class="stat-label">用户总量</div>
+                        <div class="stat-icon" style="background: #dbeafe;">👥</div>
+                    </div>
+                    <div class="stat-value">{{ stats.userCount || 0 }}</div>
+                    <div class="stat-trend" v-if="stats.activeUserCount">周活跃: {{ stats.activeUserCount }} 人</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div class="stat-label">电影库存</div>
+                        <div class="stat-icon" style="background: #fce7f3;">🎬</div>
+                    </div>
+                    <div class="stat-value">{{ stats.movieCount || 0 }}</div>
+                    <div class="stat-trend" v-if="stats.averageRating">平均评分: {{ stats.averageRating.toFixed(1) }}</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div class="stat-label">今日推荐请求</div>
+                        <div class="stat-icon" style="background: #d1fae5;">📊</div>
+                    </div>
+                    <div class="stat-value">{{ stats.todayRecommendCount || 0 }}</div>
+                    <div class="stat-trend">总计: {{ stats.recommendCount || 0 }}</div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-header">
+                        <div class="stat-label">系统负载</div>
+                        <div class="stat-icon" style="background: #fef3c7;">⚙️</div>
+                    </div>
+                    <div class="stat-value">{{ cpuUsage.toFixed(1) }}%</div>
+                    <div class="stat-trend" :style="{ color: getCpuColor() }">{{ getCpuStatus() }}</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="page-card">
+            <div class="page-title">推荐请求趋势</div>
+            <div id="requestTrendChart" class="chart-container"></div>
+        </div>
+
+        <div class="page-card">
+            <div class="page-title">用户活跃度分析</div>
+            <div id="userActivityChart" class="chart-container"></div>
+        </div>
+
+        <div class="page-card">
+            <div class="page-title">系统运行日志</div>
+            <el-table :data="systemLogs" stripe style="width: 100%">
+                <el-table-column prop="time" label="时间" width="180"></el-table-column>
+                <el-table-column prop="level" label="级别" width="100">
+                    <template #default="scope">
+                        <el-tag :type="getLogLevelType(scope.row.level)" size="small">
+                            {{ scope.row.level }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column prop="module" label="模块" width="150"></el-table-column>
+                <el-table-column prop="message" label="消息"></el-table-column>
+            </el-table>
+        </div>
+
+        <div class="page-card">
+            <div class="page-title">系统资源监控</div>
+            <div style="margin-bottom: 20px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                    <span style="font-weight: 600; color: #374151;">CPU 使用率</span>
+                    <span style="font-weight: bold; color: #667eea;">{{ cpuUsage.toFixed(2) }}%</span>
+                </div>
+                <el-progress
+                    :percentage="cpuUsage"
+                    :color="getProgressColor(cpuUsage)"
+                    :stroke-width="20"
+                />
+            </div>
+
+            <div style="margin-bottom: 20px;">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                    <span style="font-weight: 600; color: #374151;">内存使用率</span>
+                    <span style="font-weight: bold; color: #764ba2;">{{ memoryUsage.toFixed(2) }}%</span>
+                </div>
+                <el-progress
+                    :percentage="memoryUsage"
+                    :color="getProgressColor(memoryUsage)"
+                    :stroke-width="20"
+                />
+            </div>
+
+            <el-row :gutter="20" style="margin-top: 20px;">
+                <el-col :span="8">
+                    <div style="padding: 15px; background: #f9fafb; border-radius: 8px; text-align: center;">
+                        <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">已用内存</div>
+                        <div style="font-size: 20px; font-weight: bold; color: #1f2937;">{{ formatBytes(stats.systemMemoryUsed) }}</div>
+                    </div>
+                </el-col>
+                <el-col :span="8">
+                    <div style="padding: 15px; background: #f9fafb; border-radius: 8px; text-align: center;">
+                        <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">总内存</div>
+                        <div style="font-size: 20px; font-weight: bold; color: #1f2937;">{{ formatBytes(stats.systemMemoryTotal) }}</div>
+                    </div>
+                </el-col>
+                <el-col :span="8">
+                    <div style="padding: 15px; background: #f9fafb; border-radius: 8px; text-align: center;">
+                        <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">本周推荐</div>
+                        <div style="font-size: 20px; font-weight: bold; color: #1f2937;">{{ stats.weekRecommendCount || 0 }}</div>
+                    </div>
+                </el-col>
+            </el-row>
+        </div>
+
+        <div style="text-align: center; color: #9ca3af; margin-top: 20px; font-size: 14px;">
+            最后更新：{{ lastUpdateTime }}
+            <el-button type="primary" size="small" @click="refreshData" :loading="loading" style="margin-left: 15px;">
+                刷新数据
+            </el-button>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const stats = ref({
+                    userCount: 0,
+                    movieCount: 0,
+                    ratingCount: 0,
+                    recommendCount: 0,
+                    todayRecommendCount: 0,
+                    weekRecommendCount: 0,
+                    averageRating: 0,
+                    activeUserCount: 0,
+                    systemCpuUsage: 0,
+                    systemMemoryUsed: 0,
+                    systemMemoryTotal: 0
+                });
+
+                const loading = ref(false);
+                const lastUpdateTime = ref('');
+
+                const systemLogs = ref([
+                    { time: '2026-04-17 10:23:45', level: 'INFO', module: 'RecommendService', message: '协同过滤算法执行完成，耗时 234ms' },
+                    { time: '2026-04-17 10:22:18', level: 'INFO', module: 'UserController', message: '用户登录成功，userId: 10086' },
+                    { time: '2026-04-17 10:20:05', level: 'WARN', module: 'MovieService', message: '电影封面加载超时，已使用默认图片' },
+                    { time: '2026-04-17 10:18:32', level: 'INFO', module: 'AlgorithmService', message: '混合权重更新：alpha = 0.65' },
+                    { time: '2026-04-17 10:15:47', level: 'ERROR', module: 'RedisService', message: 'Redis连接超时，已自动重连' }
+                ]);
+
+                const cpuUsage = computed(() => {
+                    const usage = stats.value.systemCpuUsage;
+                    if (usage === null || usage === undefined || usage < 0) {
+                        return 0;
+                    }
+                    return Math.min(usage, 100);
+                });
+
+                const memoryUsage = computed(() => {
+                    if (!stats.value.systemMemoryUsed || !stats.value.systemMemoryTotal) return 0;
+                    const usage = (stats.value.systemMemoryUsed / stats.value.systemMemoryTotal) * 100;
+                    if (usage < 0 || usage > 100) return 0;
+                    return usage;
+                });
+
+                const getLogLevelType = (level) => {
+                    const types = { INFO: '', WARN: 'warning', ERROR: 'danger' };
+                    return types[level] || '';
+                };
+
+                const getCpuColor = () => {
+                    if (cpuUsage.value < 50) return '#10b981';
+                    if (cpuUsage.value < 80) return '#f59e0b';
+                    return '#ef4444';
+                };
+
+                const getCpuStatus = () => {
+                    if (cpuUsage.value < 50) return '正常运行';
+                    if (cpuUsage.value < 80) return '负载较高';
+                    return '负载过高';
+                };
+
+                const getProgressColor = (percentage) => {
+                    if (percentage < 50) return '#10b981';
+                    if (percentage < 80) return '#f59e0b';
+                    return '#ef4444';
+                };
+
+                const formatBytes = (bytes) => {
+                    if (!bytes || bytes === 0) return '0 B';
+                    const k = 1024;
+                    const sizes = ['B', 'KB', 'MB', 'GB'];
+                    const i = Math.floor(Math.log(bytes) / Math.log(k));
+                    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+                };
+
+                const initRequestTrendChart = async () => {
+                    const chartDom = document.getElementById('requestTrendChart');
+                    if (!chartDom) return;
+
+                    try {
+                        const response = await fetch('/admin/dashboard/recommend-trend');
+                        const result = await response.json();
+
+                        if (result.code !== 200 || !result.data || result.data.length === 0) {
+                            console.warn('趋势数据为空', result);
+                            return;
+                        }
+
+                        const trendData = result.data;
+                        const dates = trendData.map(item => {
+                            const date = new Date(item.date);
+                            const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+                            return weekdays[date.getDay()];
+                        });
+                        const requestCounts = trendData.map(item => item.count);
+                        const clickCounts = trendData.map(item => item.clickCount);
+
+                        const myChart = echarts.init(chartDom);
+                        const option = {
+                            tooltip: {
+                                trigger: 'axis',
+                                formatter: function(params) {
+                                    let result = params[0].name + '<br/>';
+                                    params.forEach(param => {
+                                        result += param.marker + param.seriesName + ': ' + param.value + '<br/>';
+                                    });
+                                    return result;
+                                }
+                            },
+                            legend: { data: ['推荐请求量', '点击量'] },
+                            grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+                            xAxis: {
+                                type: 'category',
+                                boundaryGap: false,
+                                data: dates
+                            },
+                            yAxis: {
+                                type: 'value',
+                                name: '次数'
+                            },
+                            series: [
+                                {
+                                    name: '推荐请求量',
+                                    type: 'line',
+                                    smooth: true,
+                                    data: requestCounts,
+                                    itemStyle: { color: '#667eea' },
+                                    areaStyle: {
+                                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                            { offset: 0, color: 'rgba(102, 126, 234, 0.3)' },
+                                            { offset: 1, color: 'rgba(102, 126, 234, 0.05)' }
+                                        ])
+                                    }
+                                },
+                                {
+                                    name: '点击量',
+                                    type: 'line',
+                                    smooth: true,
+                                    data: clickCounts,
+                                    itemStyle: { color: '#764ba2' }
+                                }
+                            ]
+                        };
+                        myChart.setOption(option);
+                    } catch (error) {
+                        console.error('加载推荐趋势数据失败:', error);
+                    }
+                };
+
+                const initUserActivityChart = async () => {
+                    const chartDom = document.getElementById('userActivityChart');
+                    if (!chartDom) return;
+
+                    try {
+                        const response = await fetch('/admin/dashboard/user-activity');
+                        const result = await response.json();
+
+                        if (result.code !== 200 || !result.data || result.data.length === 0) {
+                            console.warn('活跃度数据为空', result);
+                            return;
+                        }
+
+                        const activityData = result.data;
+                        const periods = activityData.map(item => item.period);
+                        const counts = activityData.map(item => item.count);
+
+                        const myChart = echarts.init(chartDom);
+                        const option = {
+                            tooltip: {
+                                trigger: 'axis',
+                                axisPointer: { type: 'shadow' },
+                                formatter: '{b}: {c} 次活跃'
+                            },
+                            grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+                            xAxis: {
+                                type: 'category',
+                                data: periods,
+                                axisTick: { alignWithLabel: true }
+                            },
+                            yAxis: {
+                                type: 'value',
+                                name: '活跃次数'
+                            },
+                            series: [{
+                                name: '用户活跃',
+                                type: 'bar',
+                                barWidth: '60%',
+                                data: counts,
+                                itemStyle: {
+                                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                        { offset: 0, color: '#667eea' },
+                                        { offset: 1, color: '#764ba2' }
+                                    ])
+                                },
+                                label: {
+                                    show: true,
+                                    position: 'top',
+                                    formatter: '{c}'
+                                }
+                            }]
+                        };
+                        myChart.setOption(option);
+                    } catch (error) {
+                        console.error('加载用户活跃度数据失败:', error);
+                    }
+                };
+
+                const loadSystemLogs = async () => {
+                    try {
+                        const response = await fetch('/admin/dashboard/system-logs');
+                        const result = await response.json();
+
+                        if (result.code === 200 && result.data && result.data.length > 0) {
+                            systemLogs.value = result.data.map(log => ({
+                                time: log.time,
+                                level: log.level || 'INFO',
+                                module: log.module || 'System',
+                                message: log.message || ''
+                            }));
+                        }
+                    } catch (error) {
+                        console.error('加载系统日志失败:', error);
+                    }
+                };
+
+                const fetchData = async () => {
+                    loading.value = true;
+                    try {
+                        const response = await fetch('/admin/dashboard/stats');
+                        if (!response.ok) {
+                            throw new Error('HTTP error! status: ' + response.status);
+                        }
+                        const data = await response.json();
+                        console.log('后端数据:', data);
+                        // ApiResponse格式: {code: 200, message: 'success', data: {...}}
+                        stats.value = data.data || data;
+                        lastUpdateTime.value = new Date().toLocaleString('zh-CN');
+
+                        setTimeout(async () => {
+                            await Promise.all([
+                                initRequestTrendChart(),
+                                initUserActivityChart(),
+                                loadSystemLogs()
+                            ]);
+                        }, 100);
+                    } catch (error) {
+                        console.error('获取数据失败:', error);
+                        ElementPlus.ElMessage.error('获取数据失败，请检查后端服务是否启动');
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+
+                const refreshData = () => {
+                    fetchData();
+                };
+
+                onMounted(() => {
+                    fetchData();
+                    setInterval(() => {
+                        fetchData();
+                    }, 30000);
+                });
+
+                return {
+                    stats,
+                    loading,
+                    lastUpdateTime,
+                    systemLogs,
+                    cpuUsage,
+                    memoryUsage,
+                    getLogLevelType,
+                    getCpuColor,
+                    getCpuStatus,
+                    getProgressColor,
+                    formatBytes,
+                    refreshData
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

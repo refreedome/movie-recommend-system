@@ -1,0 +1,486 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户管理 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+    <script src="./lib/echarts.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .pagination-container {
+            margin-top: 20px;
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">用户管理</div>
+
+            <div class="filter-bar">
+                <el-input
+                    v-model="searchKeyword"
+                    placeholder="搜索用户名/邮箱"
+                    prefix-icon="Search"
+                    style="width: 300px;"
+                    clearable
+                    @keyup.enter="handleSearch"
+                ></el-input>
+                <el-button type="primary" @click="handleSearch" :loading="loading">搜索</el-button>
+                <el-button @click="resetSearch">重置</el-button>
+                <el-button type="success" @click="loadUsers" :loading="loading">刷新</el-button>
+                <el-button type="primary" @click="showAddDialog">
+                    <el-icon><Plus /></el-icon>
+                    新增用户
+                </el-button>
+            </div>
+
+            <el-table :data="paginatedUsers" stripe style="width: 100%" v-loading="loading">
+                <el-table-column prop="id" label="ID" width="80"></el-table-column>
+                <el-table-column prop="username" label="用户名" width="150"></el-table-column>
+                <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
+                <el-table-column label="注册时间" width="180">
+                    <template #default="scope">
+                        {{ formatDate(scope.row.created_at) }}
+                    </template>
+                </el-table-column>
+                <el-table-column label="最后登录" width="180">
+                    <template #default="scope">
+                        {{ formatDate(scope.row.last_login_time) || '未登录' }}
+                    </template>
+                </el-table-column>
+                <el-table-column prop="user_group" label="用户组" width="120">
+                    <template #default="scope">
+                        <el-tag :type="getUserGroupType(scope.row.user_group)" size="small">
+                            {{ getUserGroupName(scope.row.user_group) }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="评分数" width="100">
+                    <template #default="scope">
+                        {{ scope.row.rating_count || 0 }}
+                    </template>
+                </el-table-column>
+                <el-table-column label="状态" width="100">
+                    <template #default="scope">
+                        <el-tag :type="getUserStatusType(scope.row)" size="small">
+                            {{ getUserStatus(scope.row) }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="操作" width="200" fixed="right">
+                    <template #default="scope">
+                        <div class="action-buttons">
+                            <el-button size="small" type="primary" @click="editUser(scope.row)">编辑</el-button>
+                            <el-button size="small" type="danger" @click="deleteUser(scope.row)">删除</el-button>
+                        </div>
+                    </template>
+                </el-table-column>
+            </el-table>
+
+            <div class="pagination-container">
+                <el-pagination
+                    v-model:current-page="currentPage"
+                    v-model:page-size="pageSize"
+                    :page-sizes="[10, 20, 50, 100]"
+                    layout="total, sizes, prev, pager, next, jumper"
+                    :total="totalUsers"
+                    @size-change="handleSizeChange"
+                    @current-change="handleCurrentChange"
+                />
+            </div>
+        </div>
+
+        <div class="page-card">
+            <div class="page-title">用户兴趣分布</div>
+            <div id="userInterestChart" style="width: 100%; height: 400px;"></div>
+        </div>
+
+        <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px" destroy-on-close>
+            <el-form :model="userForm" label-width="100px" :rules="formRules" ref="userFormRef">
+                <el-form-item label="用户名" prop="username">
+                    <el-input v-model="userForm.username" placeholder="请输入用户名"></el-input>
+                </el-form-item>
+                <el-form-item label="密码" prop="password" v-if="!isEdit">
+                    <el-input v-model="userForm.password" type="password" placeholder="请输入密码" show-password></el-input>
+                </el-form-item>
+                <el-form-item label="邮箱" prop="email">
+                    <el-input v-model="userForm.email" :disabled="isEdit" placeholder="请输入邮箱"></el-input>
+                </el-form-item>
+                <el-form-item label="用户组" prop="user_group" v-if="isEdit">
+                    <el-select v-model="userForm.user_group" placeholder="请选择用户组" style="width: 100%">
+                        <el-option label="新用户" value="new_user"></el-option>
+                        <el-option label="活跃用户" value="active_user"></el-option>
+                        <el-option label="普通用户" value=""></el-option>
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <span class="dialog-footer">
+                    <el-button @click="dialogVisible = false">取消</el-button>
+                    <el-button type="primary" @click="handleSubmit" :loading="submitLoading">确定</el-button>
+                </span>
+            </template>
+        </el-dialog>
+    </div>
+
+    <script>
+        const { createApp, ref, reactive, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const searchKeyword = ref('');
+                const currentPage = ref(1);
+                const pageSize = ref(10);
+                const totalUsers = ref(0);
+                const loading = ref(false);
+                const users = ref([]);
+                const dialogVisible = ref(false);
+                const dialogTitle = ref('新增用户');
+                const isEdit = ref(false);
+                const submitLoading = ref(false);
+                const userFormRef = ref(null);
+                const userForm = ref({
+                    id: null,
+                    username: '',
+                    password: '',
+                    email: '',
+                    user_group: ''
+                });
+
+                const formRules = {
+                    username: [
+                        { required: true, message: '请输入用户名', trigger: 'blur' },
+                        { min: 3, max: 20, message: '长度在 3 到 20 个字符', trigger: 'blur' }
+                    ],
+                    password: [
+                        { required: true, message: '请输入密码', trigger: 'blur' },
+                        { min: 6, message: '密码至少6个字符', trigger: 'blur' }
+                    ],
+                    email: [
+                        { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
+                    ]
+                };
+
+                const paginatedUsers = computed(() => {
+                    const start = (currentPage.value - 1) * pageSize.value;
+                    const end = start + pageSize.value;
+                    return users.value.slice(start, end);
+                });
+
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '-';
+                    const date = new Date(dateStr);
+                    return date.toLocaleString('zh-CN', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                };
+
+                const getUserGroupName = (group) => {
+                    const names = {
+                        'new_user': '新用户',
+                        'active_user': '活跃用户',
+                    };
+                    return names[group] || '普通用户';
+                };
+
+                const getUserGroupType = (group) => {
+                    const types = {
+                        'new_user': 'info',
+                        'active_user': 'success',
+                    };
+                    return types[group] || '';
+                };
+
+                const getUserStatus = (user) => {
+                    if (!user.last_login_time) return '未激活';
+                    const lastLogin = new Date(user.last_login_time);
+                    const now = new Date();
+                    const daysSinceLogin = (now - lastLogin) / (1000 * 60 * 60 * 24);
+                    return daysSinceLogin <= 7 ? '活跃' : '非活跃';
+                };
+
+                const getUserStatusType = (user) => {
+                    if (!user.last_login_time) return 'info';
+                    const lastLogin = new Date(user.last_login_time);
+                    const now = new Date();
+                    const daysSinceLogin = (now - lastLogin) / (1000 * 60 * 60 * 24);
+                    return daysSinceLogin <= 7 ? 'success' : 'info';
+                };
+
+                const loadUsers = async () => {
+                    loading.value = true;
+                    try {
+                        const url = searchKeyword.value
+                            ? `/admin/user/list?keyword=${encodeURIComponent(searchKeyword.value)}`
+                            : '/admin/user/list';
+
+                        const response = await fetch(url);
+                        const result = await response.json();
+
+                        if (result.code === 200) {
+                            users.value = result.data || [];
+                            totalUsers.value = result.data ? result.data.length : 0;
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '加载用户失败');
+                        }
+                    } catch (error) {
+                        console.error('加载用户失败:', error);
+                        ElementPlus.ElMessage.error('加载用户失败: ' + error.message);
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+
+                const handleSearch = () => {
+                    currentPage.value = 1;
+                    loadUsers();
+                };
+
+                const resetSearch = () => {
+                    searchKeyword.value = '';
+                    currentPage.value = 1;
+                    loadUsers();
+                };
+
+                const handleSizeChange = (val) => {
+                    pageSize.value = val;
+                    currentPage.value = 1;
+                };
+
+                const handleCurrentChange = (val) => {
+                    currentPage.value = val;
+                };
+
+                const showAddDialog = () => {
+                    isEdit.value = false;
+                    dialogTitle.value = '新增用户';
+                    userForm.value = {
+                        id: null,
+                        username: '',
+                        password: '',
+                        email: '',
+                        user_group: ''
+                    };
+                    dialogVisible.value = true;
+                };
+
+                const editUser = (user) => {
+                    isEdit.value = true;
+                    dialogTitle.value = '编辑用户';
+                    userForm.value = {
+                        id: user.id,
+                        username: user.username,
+                        password: '',
+                        email: user.email || '',
+                        user_group: user.user_group || ''
+                    };
+                    dialogVisible.value = true;
+                };
+
+                const handleSubmit = async () => {
+                    if (!userFormRef.value) return;
+
+                    await userFormRef.value.validate(async (valid) => {
+                        if (!valid) return;
+
+                        submitLoading.value = true;
+                        try {
+                            let response;
+                            if (isEdit.value) {
+                                response = await fetch(`/admin/user/update/${userForm.value.id}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        username: userForm.value.username,
+                                        email: userForm.value.email,
+                                        user_group: userForm.value.user_group
+                                    })
+                                });
+                            } else {
+                                response = await fetch('/admin/user/add', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        username: userForm.value.username,
+                                        password: userForm.value.password,
+                                        email: userForm.value.email
+                                    })
+                                });
+                            }
+
+                            const result = await response.json();
+
+                            if (result.code === 200) {
+                                ElementPlus.ElMessage.success(result.message || '操作成功');
+                                dialogVisible.value = false;
+                                loadUsers();
+                            } else {
+                                ElementPlus.ElMessage.error(result.message);
+                            }
+                        } catch (error) {
+                            console.error('提交失败:', error);
+                            ElementPlus.ElMessage.error('操作失败: ' + error.message);
+                        } finally {
+                            submitLoading.value = false;
+                        }
+                    });
+                };
+
+                const deleteUser = (user) => {
+                    ElementPlus.ElMessageBox.confirm(
+                        `确定要删除用户 "${user.username}" 吗？此操作不可恢复！`,
+                        '警告',
+                        {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        }
+                    ).then(async () => {
+                        try {
+                            const response = await fetch(`/admin/user/delete/${user.id}`, {
+                                method: 'DELETE'
+                            });
+                            const result = await response.json();
+
+                            if (result.code === 200) {
+                                ElementPlus.ElMessage.success(result.message || '删除成功');
+                                loadUsers();
+                            } else {
+                                ElementPlus.ElMessage.error(result.message);
+                            }
+                        } catch (error) {
+                            console.error('删除失败:', error);
+                            ElementPlus.ElMessage.error('删除失败: ' + error.message);
+                        }
+                    }).catch(() => {});
+                };
+
+                onMounted(() => {
+                    loadUsers();
+                    initUserInterestChart();
+                });
+
+                const initUserInterestChart = () => {
+                    const chartDom = document.getElementById('userInterestChart');
+                    if (!chartDom) return;
+
+                    const myChart = echarts.init(chartDom);
+                    const option = {
+                        title: { text: '用户兴趣类型分布', left: 'center' },
+                        tooltip: { trigger: 'item' },
+                        legend: { orient: 'vertical', left: 'left' },
+                        series: [{
+                            name: '兴趣类型',
+                            type: 'pie',
+                            radius: ['40%', '70%'],
+                            avoidLabelOverlap: false,
+                            itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+                            label: { show: true, formatter: '{b}: {c}%' },
+                            emphasis: {
+                                label: { show: true, fontSize: 16, fontWeight: 'bold' }
+                            },
+                            data: [
+                                { value: 35, name: '动作片', itemStyle: { color: '#667eea' } },
+                                { value: 25, name: '科幻片', itemStyle: { color: '#764ba2' } },
+                                { value: 20, name: '爱情片', itemStyle: { color: '#56ab2f' } },
+                                { value: 12, name: '喜剧片', itemStyle: { color: '#f093fb' } },
+                                { value: 8, name: '其他', itemStyle: { color: '#fa709a' } }
+                            ]
+                        }]
+                    };
+                    myChart.setOption(option);
+                };
+
+                return {
+                    searchKeyword,
+                    currentPage,
+                    pageSize,
+                    totalUsers,
+                    loading,
+                    users,
+                    paginatedUsers,
+                    dialogVisible,
+                    dialogTitle,
+                    isEdit,
+                    submitLoading,
+                    userForm,
+                    userFormRef,
+                    formRules,
+                    formatDate,
+                    getUserGroupName,
+                    getUserGroupType,
+                    getUserStatus,
+                    getUserStatusType,
+                    loadUsers,
+                    handleSearch,
+                    resetSearch,
+                    handleSizeChange,
+                    handleCurrentChange,
+                    showAddDialog,
+                    editUser,
+                    handleSubmit,
+                    deleteUser
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

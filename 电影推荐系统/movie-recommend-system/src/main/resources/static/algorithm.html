@@ -1,0 +1,439 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>算法管理 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .algorithm-config-section {
+            margin-bottom: 30px;
+        }
+
+        .config-card {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .slider-demo-block {
+            padding: 20px 0;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">混合推荐算法配置</div>
+
+            <div class="algorithm-config-section">
+                <div class="config-card">
+                    <h3 style="margin-bottom: 15px; color: #1f2937;">全局默认权重设置</h3>
+                    <p style="color: #6b7280; margin-bottom: 20px; font-size: 14px;">
+                        最终推荐分数 = α × 协同过滤分数 + (1-α) × 内容过滤分数
+                    </p>
+
+                    <div class="slider-demo-block">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                            <span>协同过滤权重 (α)</span>
+                            <span style="font-weight: bold; color: #667eea; font-size: 18px;">{{ globalAlpha.toFixed(2) }}</span>
+                        </div>
+                        <el-slider
+                            v-model="globalAlpha"
+                            :min="0"
+                            :max="1"
+                            :step="0.01"
+                            :marks="{ 0: '纯内容', 0.5: '均衡', 1: '纯协同' }"
+                        />
+                        <div style="margin-top: 15px; padding: 12px; background: white; border-radius: 6px;">
+                            <div style="display: flex; justify-content: space-between; font-size: 14px;">
+                                <span>内容过滤权重 (1-α):</span>
+                                <span style="font-weight: bold;">{{ (1 - globalAlpha).toFixed(2) }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 20px; display: flex; gap: 10px;">
+                        <el-button type="primary" @click="saveGlobalAlpha" :loading="saving">保存设置</el-button>
+                        <el-button @click="resetGlobalAlpha">重置</el-button>
+                        <el-button type="success" @click="applyGlobalAlpha">立即应用</el-button>
+                    </div>
+                </div>
+
+                <div class="config-card">
+                    <h3 style="margin-bottom: 15px; color: #1f2937;">用户群策略配置</h3>
+
+                    <el-form :model="groupForm" label-width="120px">
+                        <el-form-item label="选择用户群">
+                            <el-select v-model="groupForm.userGroup" placeholder="请选择用户群" style="width: 100%;">
+                                <el-option label="新用户 (< 7天)" value="new_user"></el-option>
+                                <el-option label="活跃用户" value="active_user"></el-option>
+                                <el-option label="自定义" value="custom"></el-option>
+                            </el-select>
+                        </el-form-item>
+
+                        <el-form-item v-if="groupForm.userGroup === 'custom'" label="自定义名称">
+                            <el-input v-model="groupForm.customName" placeholder="输入用户群名称"></el-input>
+                        </el-form-item>
+
+                        <el-form-item v-if="groupForm.userGroup" label="α 权重值">
+                            <el-slider
+                                v-model="groupForm.alpha"
+                                :min="0"
+                                :max="1"
+                                :step="0.01"
+                                style="flex: 1;"
+                            />
+                            <span style="margin-left: 15px; font-weight: bold; color: #667eea;">{{ groupForm.alpha.toFixed(2) }}</span>
+                        </el-form-item>
+
+                        <el-form-item v-if="groupForm.userGroup" label="规则说明">
+                            <el-input
+                                v-model="groupForm.description"
+                                type="textarea"
+                                :rows="3"
+                                placeholder="描述该用户群的规则..."
+                            ></el-input>
+                        </el-form-item>
+
+                        <el-form-item v-if="groupForm.userGroup">
+                            <el-button type="success" @click="saveGroupRule" :loading="saving">保存规则</el-button>
+                            <el-button @click="resetGroupForm">重置</el-button>
+                        </el-form-item>
+                    </el-form>
+                </div>
+
+                <div class="config-card">
+                    <h3 style="margin-bottom: 15px; color: #1f2937;">当前配置列表</h3>
+                    <el-table :data="configList" stripe v-loading="loading">
+                        <el-table-column prop="name" label="参数名" width="150"></el-table-column>
+                        <el-table-column prop="value" label="参数值" width="120">
+                            <template #default="scope">
+                                <span style="font-weight: bold; color: #667eea;">{{ scope.row.value.toFixed(2) }}</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="configType" label="类型" width="100">
+                            <template #default="scope">
+                                <el-tag :type="scope.row.configType === 'global' ? '' : 'success'" size="small">
+                                    {{ scope.row.configType === 'global' ? '全局' : '用户群' }}
+                                </el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="targetUserGroup" label="目标用户群">
+                            <template #default="scope">
+                                {{ scope.row.targetUserGroup || '-' }}
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="description" label="描述"></el-table-column>
+                        <el-table-column label="操作" width="150">
+                            <template #default="scope">
+                                <div class="action-buttons">
+                                    <el-button size="small" @click="editConfig(scope.row)">编辑</el-button>
+                                    <el-button size="small" type="danger" @click="deleteConfig(scope.row)">删除</el-button>
+                                </div>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const globalAlpha = ref(0.5);
+                const defaultAlpha = 0.5;
+                const loading = ref(false);
+                const saving = ref(false);
+
+                const groupForm = ref({
+                    userGroup: '',
+                    customName: '',
+                    alpha: 0.5,
+                    description: ''
+                });
+
+                const configList = ref([]);
+
+                const loadConfigs = async () => {
+                    loading.value = true;
+                    try {
+                        const response = await fetch('/admin/algorithm/configs');
+                        const result = await response.json();
+
+                        if (result && result.code === 200 && Array.isArray(result.data)) {
+                            configList.value = result.data;
+
+                            const globalConfig = result.data.find(c => c.name === 'alpha' && c.configType === 'global');
+                            if (globalConfig) {
+                                globalAlpha.value = globalConfig.value;
+                            }
+                        } else if (result && Array.isArray(result)) {
+                            // 兼容旧格式
+                            configList.value = result;
+
+                            const globalConfig = result.find(c => c.name === 'alpha' && c.configType === 'global');
+                            if (globalConfig) {
+                                globalAlpha.value = globalConfig.value;
+                            }
+                        }
+                    } catch (error) {
+                        console.error('加载配置失败:', error);
+                        ElementPlus.ElMessage.error('加载配置失败');
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+
+                const saveGlobalAlpha = async () => {
+                    saving.value = true;
+                    try {
+                        const globalConfig = configList.value.find(c => c.name === 'alpha' && c.configType === 'global');
+
+                        let response;
+                        if (globalConfig) {
+                            response = await fetch(`/admin/algorithm/config/${globalConfig.id}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    name: 'alpha',
+                                    value: globalAlpha.value,
+                                    description: '全局混合权重',
+                                    configType: 'global',
+                                    targetUserGroup: null
+                                })
+                            });
+                        } else {
+                            response = await fetch('/admin/algorithm/config', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    name: 'alpha',
+                                    value: globalAlpha.value,
+                                    description: '全局混合权重',
+                                    configType: 'global',
+                                    targetUserGroup: null
+                                })
+                            });
+                        }
+
+                        const result = await response.json();
+                        if (result.code === 200) {
+                            ElementPlus.ElMessage.success('全局权重设置保存成功');
+                            await loadConfigs();
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '保存失败');
+                        }
+                    } catch (error) {
+                        console.error('保存失败:', error);
+                        ElementPlus.ElMessage.error('保存失败');
+                    } finally {
+                        saving.value = false;
+                    }
+                };
+
+                const resetGlobalAlpha = () => {
+                    globalAlpha.value = defaultAlpha;
+                    ElementPlus.ElMessage.info('已重置为默认值（未保存）');
+                };
+
+                const applyGlobalAlpha = () => {
+                    ElementPlus.ElMessageBox.confirm(
+                        '确定要立即应用新的权重设置吗？这将影响所有用户的推荐结果。',
+                        '警告',
+                        { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+                    ).then(() => {
+                        saveGlobalAlpha();
+                    }).catch(() => {});
+                };
+
+                const saveGroupRule = async () => {
+                    if (!groupForm.value.userGroup) {
+                        ElementPlus.ElMessage.warning('请选择用户群');
+                        return;
+                    }
+
+                    saving.value = true;
+                    try {
+                        const userGroup = groupForm.value.userGroup === 'custom'
+                            ? groupForm.value.customName
+                            : groupForm.value.userGroup;
+
+                        if (!userGroup) {
+                            ElementPlus.ElMessage.warning('请输入自定义用户群名称');
+                            return;
+                        }
+
+                        const existingConfig = configList.value.find(
+                            c => c.name === 'alpha' && c.configType === 'group' && c.targetUserGroup === userGroup
+                        );
+
+                        let response;
+                        if (existingConfig) {
+                            response = await fetch(`/admin/algorithm/config/${existingConfig.id}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    name: 'alpha',
+                                    value: groupForm.value.alpha,
+                                    description: groupForm.value.description || `${userGroup}的混合权重`,
+                                    configType: 'group',
+                                    targetUserGroup: userGroup
+                                })
+                            });
+                        } else {
+                            response = await fetch('/admin/algorithm/config', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    name: 'alpha',
+                                    value: groupForm.value.alpha,
+                                    description: groupForm.value.description || `${userGroup}的混合权重`,
+                                    configType: 'group',
+                                    targetUserGroup: userGroup
+                                })
+                            });
+                        }
+
+                        const result = await response.json();
+                        if (result.code === 200) {
+                            ElementPlus.ElMessage.success('用户群规则保存成功');
+                            await loadConfigs();
+                            resetGroupForm();
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '保存失败');
+                        }
+                    } catch (error) {
+                        console.error('保存失败:', error);
+                        ElementPlus.ElMessage.error('保存失败');
+                    } finally {
+                        saving.value = false;
+                    }
+                };
+
+                const resetGroupForm = () => {
+                    groupForm.value = {
+                        userGroup: '',
+                        customName: '',
+                        alpha: 0.5,
+                        description: ''
+                    };
+                };
+
+                const editConfig = (row) => {
+                    if (row.configType === 'global') {
+                        globalAlpha.value = row.value;
+                        ElementPlus.ElMessage.info('已加载全局配置到滑块，修改后请点击保存');
+                    } else {
+                        groupForm.value = {
+                            userGroup: row.targetUserGroup,
+                            customName: '',
+                            alpha: row.value,
+                            description: row.description || ''
+                        };
+                        ElementPlus.ElMessage.info('已加载用户群配置到表单，修改后请点击保存');
+                    }
+                };
+
+                const deleteConfig = (row) => {
+                    if (row.configType === 'global') {
+                        ElementPlus.ElMessage.warning('不能删除全局配置');
+                        return;
+                    }
+
+                    ElementPlus.ElMessageBox.confirm(
+                        `确定要删除用户群"${row.targetUserGroup}"的配置吗？`,
+                        '提示',
+                        { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+                    ).then(async () => {
+                        try {
+                            const response = await fetch(`/admin/algorithm/config/${row.id}`, {
+                                method: 'DELETE'
+                            });
+                            const result = await response.json();
+
+                            if (result.code === 200) {
+                                ElementPlus.ElMessage.success('删除成功');
+                                await loadConfigs();
+                            } else {
+                                ElementPlus.ElMessage.error(result.message || '删除失败');
+                            }
+                        } catch (error) {
+                            console.error('删除失败:', error);
+                            ElementPlus.ElMessage.error('删除失败');
+                        }
+                    }).catch(() => {});
+                };
+
+                onMounted(() => {
+                    loadConfigs();
+                });
+
+                return {
+                    globalAlpha,
+                    groupForm,
+                    configList,
+                    loading,
+                    saving,
+                    saveGlobalAlpha,
+                    resetGlobalAlpha,
+                    applyGlobalAlpha,
+                    saveGroupRule,
+                    resetGroupForm,
+                    editConfig,
+                    deleteConfig
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

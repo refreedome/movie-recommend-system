@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>评论管理 - 电影推荐系统</title>
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .page-header {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+        .page-title {
+            font-size: 24px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 10px;
+        }
+        .page-description {
+            color: #6b7280;
+            font-size: 14px;
+        }
+        .content-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+        .search-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .comment-item {
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+        .comment-item:hover {
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        .comment-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #f3f4f6;
+        }
+        .comment-info {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        .info-tag {
+            font-size: 13px;
+            color: #6b7280;
+        }
+        .info-tag strong {
+            color: #374151;
+        }
+        .comment-content {
+            color: #1f2937;
+            line-height: 1.6;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .comment-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #9ca3af;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-box.blue {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .stat-box.green {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+        .stat-box.orange {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .stat-label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <!-- 页面标题 -->
+        <div class="page-header">
+            <h1 class="page-title">💬 评论管理</h1>
+            <p class="page-description">管理系统中的所有用户评论，支持多维度查询和统计分析</p>
+        </div>
+
+        <!-- 统计信息 -->
+        <div class="stats-grid">
+            <div class="stat-box blue">
+                <div class="stat-value">{{ totalComments }}</div>
+                <div class="stat-label">总评论数</div>
+            </div>
+            <div class="stat-box green">
+                <div class="stat-value">{{ activeUsers }}</div>
+                <div class="stat-label">活跃评论用户</div>
+            </div>
+            <div class="stat-box orange">
+                <div class="stat-value">{{ commentedMovies }}</div>
+                <div class="stat-label">被评论电影数</div>
+            </div>
+        </div>
+
+        <!-- 查询功能 -->
+        <div class="content-card">
+            <h3 style="margin-bottom: 15px; color: #1f2937;">🔍 评论查询</h3>
+            <el-tabs v-model="activeTab">
+                <!-- 按电影ID查询 -->
+                <el-tab-pane label="按电影ID" name="byMovieId">
+                    <div class="search-bar">
+                        <el-input 
+                            v-model="searchForms.movieId" 
+                            placeholder="输入电影ID" 
+                            style="width: 200px;"
+                            clearable
+                        ></el-input>
+                        <el-button type="primary" @click="searchByMovieId">查询</el-button>
+                    </div>
+                    
+                    <div v-if="movieComments.length > 0">
+                        <el-alert 
+                            :title="'找到 ' + movieComments.length + ' 条评论'" 
+                            type="success" 
+                            show-icon
+                            style="margin-bottom: 15px;"
+                        ></el-alert>
+                        
+                        <div v-for="comment in movieComments" :key="comment.id" class="comment-item">
+                            <div class="comment-header">
+                                <div class="comment-info">
+                                    <span class="info-tag"><strong>用户ID:</strong> {{ comment.userId }}</span>
+                                    <span class="info-tag"><strong>电影ID:</strong> {{ comment.movieId }}</span>
+                                </div>
+                                <el-button size="small" type="danger" @click="deleteComment(comment.id)">删除</el-button>
+                            </div>
+                            <div class="comment-content">{{ comment.content }}</div>
+                            <div class="comment-footer">
+                                <span>发表于: {{ formatTime(comment.createTime) }}</span>
+                                <span v-if="comment.updateTime !== comment.createTime">更新于: {{ formatTime(comment.updateTime) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <!-- 按电影名称查询 -->
+                <el-tab-pane label="按电影名称" name="byMovieTitle">
+                    <div class="search-bar">
+                        <el-input 
+                            v-model="searchForms.movieTitle" 
+                            placeholder="输入电影名称（支持模糊搜索）" 
+                            style="width: 300px;"
+                            clearable
+                        ></el-input>
+                        <el-button type="primary" @click="searchByMovieTitle">查询</el-button>
+                    </div>
+                    
+                    <div v-if="movieTitleComments.length > 0">
+                        <el-alert 
+                            :title="'找到 ' + movieTitleComments.length + ' 条评论'" 
+                            type="success" 
+                            show-icon
+                            style="margin-bottom: 15px;"
+                        ></el-alert>
+                        
+                        <div v-for="comment in movieTitleComments" :key="comment.id" class="comment-item">
+                            <div class="comment-header">
+                                <div class="comment-info">
+                                    <span class="info-tag"><strong>用户ID:</strong> {{ comment.userId }}</span>
+                                    <span class="info-tag"><strong>电影ID:</strong> {{ comment.movieId }}</span>
+                                </div>
+                                <el-button size="small" type="danger" @click="deleteComment(comment.id)">删除</el-button>
+                            </div>
+                            <div class="comment-content">{{ comment.content }}</div>
+                            <div class="comment-footer">
+                                <span>发表于: {{ formatTime(comment.createTime) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <!-- 按用户ID查询 -->
+                <el-tab-pane label="按用户ID" name="byUserId">
+                    <div class="search-bar">
+                        <el-input 
+                            v-model="searchForms.userId" 
+                            placeholder="输入用户ID" 
+                            style="width: 200px;"
+                            clearable
+                        ></el-input>
+                        <el-button type="primary" @click="searchByUserId">查询</el-button>
+                    </div>
+                    
+                    <div v-if="userComments.length > 0">
+                        <el-alert 
+                            :title="'该用户发表了 ' + userComments.length + ' 条评论'" 
+                            type="success" 
+                            show-icon
+                            style="margin-bottom: 15px;"
+                        ></el-alert>
+                        
+                        <div v-for="comment in userComments" :key="comment.id" class="comment-item">
+                            <div class="comment-header">
+                                <div class="comment-info">
+                                    <span class="info-tag"><strong>电影ID:</strong> {{ comment.movieId }}</span>
+                                    <span class="info-tag"><strong>用户ID:</strong> {{ comment.userId }}</span>
+                                </div>
+                                <el-button size="small" type="danger" @click="deleteComment(comment.id)">删除</el-button>
+                            </div>
+                            <div class="comment-content">{{ comment.content }}</div>
+                            <div class="comment-footer">
+                                <span>发表于: {{ formatTime(comment.createTime) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <!-- 搜索评论内容 -->
+                <el-tab-pane label="搜索内容" name="searchContent">
+                    <div class="search-bar">
+                        <el-input 
+                            v-model="searchForms.keyword" 
+                            placeholder="输入关键词搜索评论内容" 
+                            style="width: 300px;"
+                            clearable
+                        ></el-input>
+                        <el-button type="primary" @click="searchComments">搜索</el-button>
+                    </div>
+                    
+                    <div v-if="searchResults.length > 0">
+                        <el-alert 
+                            :title="'找到 ' + searchResults.length + ' 条相关评论'" 
+                            type="success" 
+                            show-icon
+                            style="margin-bottom: 15px;"
+                        ></el-alert>
+                        
+                        <div v-for="comment in searchResults" :key="comment.id" class="comment-item">
+                            <div class="comment-header">
+                                <div class="comment-info">
+                                    <span class="info-tag"><strong>用户ID:</strong> {{ comment.userId }}</span>
+                                    <span class="info-tag"><strong>电影ID:</strong> {{ comment.movieId }}</span>
+                                </div>
+                                <el-button size="small" type="danger" @click="deleteComment(comment.id)">删除</el-button>
+                            </div>
+                            <div class="comment-content" v-html="highlightKeyword(comment.content)"></div>
+                            <div class="comment-footer">
+                                <span>发表于: {{ formatTime(comment.createTime) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </el-tab-pane>
+            </el-tabs>
+        </div>
+
+        <!-- 最近评论 -->
+        <div class="content-card">
+            <h3 style="margin-bottom: 15px; color: #1f2937;">📝 最近评论</h3>
+            <el-button @click="loadRecentComments" size="small" style="margin-bottom: 15px;">刷新</el-button>
+            
+            <div v-if="recentComments.length > 0">
+                <div v-for="comment in recentComments" :key="comment.id" class="comment-item">
+                    <div class="comment-header">
+                        <div class="comment-info">
+                            <span class="info-tag"><strong>用户ID:</strong> {{ comment.userId }}</span>
+                            <span class="info-tag"><strong>电影ID:</strong> {{ comment.movieId }}</span>
+                        </div>
+                        <el-button size="small" type="danger" @click="deleteComment(comment.id)">删除</el-button>
+                    </div>
+                    <div class="comment-content">{{ comment.content }}</div>
+                    <div class="comment-footer">
+                        <span>发表于: {{ formatTime(comment.createTime) }}</span>
+                    </div>
+                </div>
+            </div>
+            <el-empty v-else description="暂无评论数据"></el-empty>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, reactive, onMounted } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+
+        createApp({
+            setup() {
+                // 统计数据
+                const totalComments = ref(0);
+                const activeUsers = ref(0);
+                const commentedMovies = ref(0);
+
+                // 当前激活的标签页
+                const activeTab = ref('byMovieId');
+
+                // 搜索表单
+                const searchForms = reactive({
+                    movieId: '',
+                    movieTitle: '',
+                    userId: '',
+                    keyword: ''
+                });
+
+                // 查询结果
+                const movieComments = ref([]);
+                const movieTitleComments = ref([]);
+                const userComments = ref([]);
+                const searchResults = ref([]);
+                const recentComments = ref([]);
+
+                // 按电影ID查询
+                const searchByMovieId = async () => {
+                    if (!searchForms.movieId) {
+                        ElMessage.warning('请输入电影ID');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/comments/movie/${searchForms.movieId}`);
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            movieComments.value = result.data;
+                            if (result.data.length === 0) {
+                                ElMessage.info('该电影暂无评论');
+                            }
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('查询失败: ' + error.message);
+                    }
+                };
+
+                // 按电影名称查询
+                const searchByMovieTitle = async () => {
+                    if (!searchForms.movieTitle) {
+                        ElMessage.warning('请输入电影名称');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/comments/movie/by-title?title=${encodeURIComponent(searchForms.movieTitle)}`);
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            movieTitleComments.value = result.data;
+                            if (result.data.length === 0) {
+                                ElMessage.info('未找到相关评论');
+                            }
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('查询失败: ' + error.message);
+                    }
+                };
+
+                // 按用户ID查询
+                const searchByUserId = async () => {
+                    if (!searchForms.userId) {
+                        ElMessage.warning('请输入用户ID');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/comments/user/${searchForms.userId}`);
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            userComments.value = result.data;
+                            if (result.data.length === 0) {
+                                ElMessage.info('该用户暂无评论');
+                            }
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('查询失败: ' + error.message);
+                    }
+                };
+
+                // 搜索评论内容
+                const searchComments = async () => {
+                    if (!searchForms.keyword) {
+                        ElMessage.warning('请输入搜索关键词');
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/comments/search?keyword=${encodeURIComponent(searchForms.keyword)}`);
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            searchResults.value = result.data;
+                            if (result.data.length === 0) {
+                                ElMessage.info('未找到相关评论');
+                            }
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('搜索失败: ' + error.message);
+                    }
+                };
+
+                // 加载最近评论（最近7天内）
+                const loadRecentComments = async () => {
+                    try {
+                        const response = await fetch('/api/comments/recent/last-7-days');
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            recentComments.value = result.data || [];
+                            if (result.data.length === 0) {
+                                ElMessage.info('最近7天内暂无评论');
+                            } else {
+                                ElMessage.success(`已加载 ${result.data.length} 条最近评论`);
+                            }
+                        } else {
+                            ElMessage.error(result.message || '获取最近评论失败');
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载失败: ' + error.message);
+                    }
+                };
+
+                // 删除评论
+                const deleteComment = async (commentId) => {
+                    try {
+                        await ElMessageBox.confirm('确定要删除这条评论吗？', '提示', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        });
+
+                        const response = await fetch(`/api/comments/delete/${commentId}`, {
+                            method: 'DELETE'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('删除成功');
+                            // 重新加载数据
+                            loadRecentComments();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('删除失败: ' + error.message);
+                        }
+                    }
+                };
+
+                // 格式化时间
+                const formatTime = (timeStr) => {
+                    if (!timeStr) return '';
+                    const date = new Date(timeStr);
+                    return date.toLocaleString('zh-CN');
+                };
+
+                // 高亮关键词
+                const highlightKeyword = (content) => {
+                    if (!searchForms.keyword) return content;
+                    const regex = new RegExp(`(${searchForms.keyword})`, 'gi');
+                    return content.replace(regex, '<mark>$1</mark>');
+                };
+
+                // 加载统计数据
+                const loadStats = async () => {
+                    try {
+                        const response = await fetch('/api/comments/stats');
+                        const result = await response.json();
+                        
+                        if (result.code === 200 && result.data) {
+                            totalComments.value = result.data.totalComments || 0;
+                            activeUsers.value = result.data.activeUsers || 0;
+                            commentedMovies.value = result.data.commentedMovies || 0;
+                        } else {
+                            console.error('获取统计数据失败:', result.message);
+                        }
+                    } catch (error) {
+                        console.error('加载统计数据失败:', error);
+                        ElMessage.error('加载统计数据失败: ' + error.message);
+                    }
+                };
+
+                onMounted(() => {
+                    loadStats();
+                    loadRecentComments();
+                });
+
+                return {
+                    totalComments,
+                    activeUsers,
+                    commentedMovies,
+                    activeTab,
+                    searchForms,
+                    movieComments,
+                    movieTitleComments,
+                    userComments,
+                    searchResults,
+                    recentComments,
+                    searchByMovieId,
+                    searchByMovieTitle,
+                    searchByUserId,
+                    searchComments,
+                    loadRecentComments,
+                    deleteComment,
+                    formatTime,
+                    highlightKeyword
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

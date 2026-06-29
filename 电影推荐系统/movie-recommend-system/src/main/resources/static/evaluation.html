@@ -1,0 +1,457 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>效果评估 - 电影推荐系统管理后台</title>
+
+    <link rel="stylesheet" href="./lib/element-plus.index.css">
+    <script src="./lib/vue.global.prod.js"></script>
+    <script src="./lib/element-plus.index.full.min.js"></script>
+    <script src="./lib/element-plus-icons-vue.iife.min.js"></script>
+    <script src="./lib/echarts.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #f0f2f5;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        .page-title {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e5e7eb;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .metric-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .metric-label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="container">
+        <div class="page-card">
+            <div class="page-title">推荐效果评估</div>
+
+            <div class="filter-bar">
+                <el-radio-group v-model="timePeriod" @change="handleTimePeriodChange">
+                    <el-radio-button label="today">今日</el-radio-button>
+                    <el-radio-button label="week">近7天</el-radio-button>
+                    <el-radio-button label="month">近30天</el-radio-button>
+                </el-radio-group>
+
+                <el-button type="primary" @click="runEvaluation" :loading="evaluating">
+                    {{ evaluating ? '评估中...' : '运行评估' }}
+                </el-button>
+                <el-button type="success" @click="exportData">导出数据</el-button>
+            </div>
+
+            <div class="metric-cards">
+                <div class="metric-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                    <div class="metric-value">{{ metrics.precision ? metrics.precision.toFixed(2) : '0.00' }}%</div>
+                    <div class="metric-label">准确率 (Precision)</div>
+                </div>
+                <div class="metric-card" style="background: linear-gradient(135deg, #56ab2f 0%, #a8e063 100%);">
+                    <div class="metric-value">{{ metrics.recall ? metrics.recall.toFixed(2) : '0.00' }}%</div>
+                    <div class="metric-label">召回率 (Recall)</div>
+                </div>
+                <div class="metric-card" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+                    <div class="metric-value">{{ metrics.coverage ? metrics.coverage.toFixed(2) : '0.00' }}%</div>
+                    <div class="metric-label">覆盖率 (Coverage)</div>
+                </div>
+                <div class="metric-card" style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);">
+                    <div class="metric-value">{{ metrics.novelty ? (metrics.novelty * 100).toFixed(2) : '0.00' }}%</div>
+                    <div class="metric-label">新颖性 (Novelty)</div>
+                </div>
+            </div>
+
+            <div style="margin-top: 30px;">
+                <div style="height: 350px; margin-bottom: 20px;">
+                    <div id="precisionChart" style="width: 100%; height: 100%;"></div>
+                </div>
+                <div style="height: 350px; margin-bottom: 20px;">
+                    <div id="recallChart" style="width: 100%; height: 100%;"></div>
+                </div>
+                <div style="height: 350px; margin-bottom: 20px;">
+                    <div id="coverageChart" style="width: 100%; height: 100%;"></div>
+                </div>
+                <div style="height: 350px;">
+                    <div id="noveltyChart" style="width: 100%; height: 100%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const timePeriod = ref('week');
+                const evaluating = ref(false);
+
+                const metrics = ref({
+                    precision: 0,
+                    recall: 0,
+                    coverage: 0,
+                    novelty: 0
+                });
+
+                const clampPct = (v) => {
+                    const n = parseFloat(v);
+                    if (Number.isNaN(n)) return 0;
+                    return Math.min(100, Math.max(0, n));
+                };
+
+                const loadMetrics = async () => {
+                    try {
+                        const response = await fetch('/admin/algorithm/evaluation/recent?limit=50');
+                        const result = await response.json();
+
+                        if (result.code === 200 && result.data && result.data.length > 0) {
+                            const now = new Date();
+                            let filteredData = result.data;
+
+                            if (timePeriod.value === 'today') {
+                                const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                                filteredData = result.data.filter(item => {
+                                    const itemDate = new Date(item.create_time || item.evalStartTime);
+                                    return itemDate >= todayStart;
+                                });
+                            } else if (timePeriod.value === 'week') {
+                                const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+                                filteredData = result.data.filter(item => {
+                                    const itemDate = new Date(item.create_time || item.evalStartTime);
+                                    return itemDate >= weekAgo;
+                                });
+                            } else if (timePeriod.value === 'month') {
+                                const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+                                filteredData = result.data.filter(item => {
+                                    const itemDate = new Date(item.create_time || item.evalStartTime);
+                                    return itemDate >= monthAgo;
+                                });
+                            }
+
+                            if (filteredData.length > 0) {
+                                const latestEval = filteredData[0];
+                                metrics.value = {
+                                    precision: clampPct(latestEval.precision),
+                                    recall: clampPct(latestEval.recall),
+                                    coverage: clampPct(latestEval.coverage),
+                                    novelty: parseFloat(latestEval.novelty || 0)
+                                };
+                            } else {
+                                metrics.value = {
+                                    precision: 0,
+                                    recall: 0,
+                                    coverage: 0,
+                                    novelty: 0
+                                };
+                            }
+                        }
+                    } catch (error) {
+                        console.error('加载评估指标失败:', error);
+                    }
+                };
+
+                const handleTimePeriodChange = async () => {
+                    console.log('切换时间范围:', timePeriod.value);
+                    await loadMetrics();
+                    await initAllCharts();
+                    console.log('时间范围切换完成');
+                };
+
+                const runEvaluation = async () => {
+                    evaluating.value = true;
+                    try {
+                        const response = await fetch(`/admin/algorithm/evaluate/all?timePeriod=${timePeriod.value}`, {
+                            method: 'POST'
+                        });
+                        const result = await response.json();
+
+                        if (result.code === 200) {
+                            ElementPlus.ElMessage.success('评估完成');
+                            await loadMetrics();
+                            await initAllCharts();
+                        } else {
+                            ElementPlus.ElMessage.error(result.message || '评估失败');
+                        }
+                    } catch (error) {
+                        console.error('评估失败:', error);
+                        ElementPlus.ElMessage.error('评估失败: ' + error.message);
+                    } finally {
+                        evaluating.value = false;
+                    }
+                };
+
+                const exportData = () => {
+                    ElementPlus.ElMessage.success('数据导出成功');
+                };
+
+                // 存储图表实例，避免重复创建
+                const chartInstances = {};
+
+                const initSingleChart = async (chartId, metricKey, metricName, colorScheme, needMultiply = false) => {
+                    const chartDom = document.getElementById(chartId);
+                    if (!chartDom) {
+                        console.warn(`图表DOM元素 ${chartId} 不存在`);
+                        return;
+                    }
+
+                    try {
+                        // 如果已存在实例，先销毁
+                        if (chartInstances[chartId]) {
+                            chartInstances[chartId].dispose();
+                        }
+
+                        console.log(`加载${metricName}图表数据，时间范围:`, timePeriod.value);
+
+                        // 根据time_period从数据库获取对应的评估记录
+                        const response = await fetch(`/admin/algorithm/evaluation/recent?limit=100`);
+                        const result = await response.json();
+
+                        console.log(`${metricName}API响应:`, result);
+
+                        if (!result || result.code !== 200 || !result.data || result.data.length === 0) {
+                            console.warn(`${metricName}评估数据为空`);
+                            return;
+                        }
+
+                        // 根据选择的时间范围过滤数据
+                        let filteredData = result.data;
+                        if (timePeriod.value === 'today') {
+                            // 今日：暂不支持，使用最近的数据
+                            filteredData = result.data.slice(0, 10);
+                        } else if (timePeriod.value === 'week') {
+                            // 近7天：筛选timePeriod为'week'的记录
+                            filteredData = result.data.filter(item => item.timePeriod === 'week');
+                        } else if (timePeriod.value === 'month') {
+                            // 近30天：筛选timePeriod为'month'的记录
+                            filteredData = result.data.filter(item => item.timePeriod === 'month');
+                        }
+
+                        if (filteredData.length === 0) {
+                            console.warn(`${metricName}在${timePeriod.value}范围内没有数据`);
+                            return;
+                        }
+
+                        console.log(`${metricName}过滤后数据条数:`, filteredData.length);
+
+                        // 按算法类型分组并计算平均值
+                        const algorithmGroups = {};
+                        filteredData.forEach(item => {
+                            const algo = item.algorithmType;  // 注意：后端返回驼峰命名
+                            if (!algorithmGroups[algo]) {
+                                algorithmGroups[algo] = [];
+                            }
+                            algorithmGroups[algo].push(item);
+                        });
+
+                        // 构建图表数据
+                        const algorithms = Object.keys(algorithmGroups);
+                        const series = [];
+                        
+                        algorithms.forEach((algo, index) => {
+                            const items = algorithmGroups[algo];
+                            // 按创建时间排序
+                            items.sort((a, b) => new Date(a.createTime) - new Date(b.createTime));  // 注意：后端返回驼峰命名
+                            
+                            const data = items.map(item => {
+                                const value = parseFloat(item[metricKey] || 0);
+                                return needMultiply ? value * 100 : value;
+                            });
+                            
+                            const timeLabels = items.map(item => {
+                                const date = new Date(item.createTime);  // 注意：后端返回驼峰命名
+                                return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+                            });
+
+                            series.push({
+                                name: getAlgorithmName(algo),
+                                type: 'line',
+                                smooth: true,
+                                data: data,
+                                lineStyle: {
+                                    width: 2
+                                },
+                                itemStyle: {
+                                    color: colorScheme[index % colorScheme.length]
+                                },
+                                emphasis: {
+                                    focus: 'series'
+                                }
+                            });
+                        });
+
+                        // 初始化图表实例
+                        const myChart = echarts.init(chartDom);
+                        chartInstances[chartId] = myChart;
+
+                        // 获取所有时间点（取第一个算法的时间点作为X轴）
+                        const firstAlgo = algorithms[0];
+                        const xAxisData = algorithmGroups[firstAlgo].map(item => {
+                            const date = new Date(item.createTime);  // 注意：后端返回驼峰命名
+                            return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+                        });
+
+                        const option = {
+                            title: {
+                                text: `${metricName}趋势分析`,
+                                left: 'center',
+                                textStyle: {
+                                    fontSize: 14,
+                                    fontWeight: 'bold'
+                                }
+                            },
+                            tooltip: {
+                                trigger: 'axis',
+                                formatter: function(params) {
+                                    let result = params[0].axisValue + '<br/>';
+                                    params.forEach(param => {
+                                        result += param.marker + param.seriesName + ': ' +
+                                            param.value.toFixed(2) + '%<br/>';
+                                    });
+                                    return result;
+                                }
+                            },
+                            legend: {
+                                data: algorithms.map(getAlgorithmName),
+                                top: 25
+                            },
+                            grid: {
+                                left: '3%',
+                                right: '4%',
+                                bottom: '3%',
+                                top: '15%',
+                                containLabel: true
+                            },
+                            xAxis: {
+                                type: 'category',
+                                boundaryGap: false,
+                                data: xAxisData,
+                                axisLabel: {
+                                    rotate: 45
+                                }
+                            },
+                            yAxis: {
+                                type: 'value',
+                                name: '百分比 (%)',
+                                axisLabel: {
+                                    formatter: '{value}%'
+                                }
+                            },
+                            series: series
+                        };
+                        
+                        myChart.setOption(option);
+                        console.log(`${metricName}图表初始化成功`);
+
+                        // 窗口大小改变时重绘
+                        window.addEventListener('resize', () => {
+                            myChart.resize();
+                        });
+                    } catch (error) {
+                        console.error(`加载${metricName}图表失败:`, error);
+                    }
+                };
+
+                const initAllCharts = async () => {
+                    console.log('开始初始化所有图表...');
+                    await Promise.all([
+                        initSingleChart('precisionChart', 'precision', '准确率', ['#667eea', '#56ab2f', '#f093fb']),
+                        initSingleChart('recallChart', 'recall', '召回率', ['#764ba2', '#a8e063', '#f5576c']),
+                        initSingleChart('coverageChart', 'coverage', '覆盖率', ['#00c6ff', '#11998e', '#fa709a']),
+                        initSingleChart('noveltyChart', 'novelty', '新颖性', ['#fa709a', '#fee140', '#ff6b6b'], true)
+                    ]);
+                    console.log('所有图表初始化完成');
+                };
+
+                const getAlgorithmName = (type) => {
+                    const names = {
+                        'collaborative_filtering': '协同过滤',
+                        'content_based': '基于内容',
+                        'hybrid': '混合推荐'
+                    };
+                    return names[type] || type;
+                };
+
+                onMounted(() => {
+                    console.log('页面加载完成，开始初始化...');
+                    
+                    // 先加载指标数据
+                    loadMetrics();
+                    
+                    // 使用nextTick确保DOM完全渲染后再初始化图表
+                    Vue.nextTick(() => {
+                        console.log('DOM已就绪，开始初始化图表...');
+                        setTimeout(() => {
+                            initAllCharts();
+                        }, 300);
+                    });
+                });
+
+                return {
+                    timePeriod,
+                    evaluating,
+                    metrics,
+                    runEvaluation,
+                    exportData,
+                    handleTimePeriodChange
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

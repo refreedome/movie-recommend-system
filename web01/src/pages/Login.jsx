@@ -1,0 +1,111 @@
+import { useState } from 'react'
+import { Card, Form, Input, Button, Alert, Space, Typography } from 'antd'
+import { useNavigate, Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { adminAuthApi } from '../api/admin'
+import { LoginOutlined } from '@ant-design/icons'
+
+const { Title, Text } = Typography
+
+function Login() {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+  const { login, adminLogin } = useAuth()
+  
+  const handleSubmit = async (values) => {
+    setLoading(true)
+    setError('')
+    
+    try {
+      // 先尝试管理员登录
+      try {
+        console.log('尝试管理员登录...', values.username)
+        await adminLogin(values.username, values.password)
+        console.log('管理员登录成功，跳转到 /admin')
+        navigate('/admin')
+        return
+      } catch (adminError) {
+        console.log('管理员登录失败:', adminError.message)
+        // 管理员登录失败，继续尝试用户登录
+      }
+
+      // 尝试用户登录
+      try {
+        console.log('尝试用户登录...', values.username)
+        await login(values.username, values.password)
+        console.log('用户登录成功，跳转到 /')
+        navigate('/')
+        return
+      } catch (userError) {
+        console.error('用户登录失败:', userError.message)
+        throw new Error(userError.message || '用户名或密码错误')
+      }
+    } catch (error) {
+      console.error('登录异常:', error)
+      setError(error.message || '登录失败，请检查用户名和密码')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div style={{ maxWidth: 420, margin: '40px auto' }}>
+      <div style={{
+        background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
+        borderRadius: '20px 20px 0 0',
+        padding: '32px 24px',
+        textAlign: 'center',
+      }}>
+        <Title level={3} style={{ color: '#fff', marginBottom: 8 }}>
+          <LoginOutlined style={{ marginRight: 8 }} />
+          欢迎回来
+        </Title>
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14 }}>登录你的电影推荐账号</Text>
+      </div>
+      <Card style={{ borderRadius: '0 0 20px 20px', borderTop: 0 }}>
+        {error && <Alert message={error} type="error" style={{ marginBottom: 20, borderRadius: 12 }} />}
+        <Form onFinish={handleSubmit} layout="vertical" style={{ marginTop: 8 }}>
+          <Form.Item 
+            name="username" 
+            label="用户名"
+            rules={[{ required: true, message: '请输入用户名' }]}
+          >
+            <Input placeholder="请输入用户名" style={{ borderRadius: 12 }} />
+          </Form.Item>
+          
+          <Form.Item 
+            name="password" 
+            label="密码"
+            rules={[{ required: true, message: '请输入密码' }]}
+          >
+            <Input.Password placeholder="请输入密码" style={{ borderRadius: 12 }} />
+          </Form.Item>
+          
+          <Form.Item>
+            <Button 
+              type="primary" 
+              htmlType="submit" 
+              loading={loading} 
+              block
+              style={{ 
+                borderRadius: 20, 
+                height: 44, 
+                fontWeight: 600,
+                fontSize: 15,
+              }}
+            >
+              登录
+            </Button>
+          </Form.Item>
+          
+          <div style={{ textAlign: 'center' }}>
+            还没有账号？ <Link to="/register" style={{ fontWeight: 600 }}>立即注册</Link>
+          </div>
+        </Form>
+      </Card>
+    </div>
+  )
+}
+
+export default Login
